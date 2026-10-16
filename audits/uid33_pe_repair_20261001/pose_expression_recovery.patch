@@ -1,0 +1,88 @@
+--- a/neurons/miner.py
++++ b/neurons/miner.py
+@@ -359,6 +359,28 @@
+ # full PE prompt from the original seed instead; the normal max-two retry loop
+ # and both-component gate remain unchanged.
+ FOCUSED_PE_ANCHOR_RETRY = False
++
++
++def _pe_needs_edit_recovery(candidates):
++    """Already safe fallbacks still need a retry if neither delivers both PE edits."""
++    if not candidates:
++        return False
++    for ev in candidates:
++        try:
++            components = ev["component_edits"]
++            if all(
++                math.isfinite(float(components[name][key]))
++                for name in ("pose_edit", "expression_edit")
++                for key in ("score", "floor")
++            ) and all(
++                float(components[name]["floor"]) > 0
++                and float(components[name]["score"]) >= float(components[name]["floor"])
++                for name in ("pose_edit", "expression_edit")
++            ):
++                return False
++        except (KeyError, TypeError, ValueError, OverflowError):
++            continue
++    return True
+ 
+ 
+ def _pe_medium_reference_retry(var_type, raw_intensity, ev, retry_no):
+@@ -3069,26 +3091,41 @@
+                     if retry_no > slot_budget:
+                         # "Submittable" must mean what _do_submit accepts: identity
+                         # at the floor, a detected face, AND the required QA block.
+-                        rescuable = any(
+-                            ev.get("score") is not None
++                        rescuable_candidates = [
++                            ev for ev in candidates
++                            if ev.get("score") is not None
+                             and float(ev["score"]) >= LAST_RESORT_ADAFACE_MIN
+                             and bool((ev.get("geom") or {}).get("detector_ok"))
+                             and _required_qa_ok(ev, var_type)
+-                            for ev in candidates
+-                        )
+-                        if rescuable:
++                        ]
++                        if rescuable_candidates:
++                            # One additional PE attempt may repair a missing edit.
++                            # Keep the existing fallback and all deadline/queue guards.
++                            pe_edit_recovery = (
++                                is_pose_expression_combo(var_type)
++                                and retry_no == slot_budget + 1
++                                and self._gpu_waiter_count() == 0
++                                and _pe_needs_edit_recovery(rescuable_candidates)
++                            )
++                            if not pe_edit_recovery:
++                                bt.logging.info(
++                                    f"Phase4RetryBudget | type={var_type} slot={slot} "
++                                    f"stop at budget={slot_budget}/{max_retries}; "
++                                    "a submittable candidate already exists"
++                                )
++                                break
+                             bt.logging.info(
+-                                f"Phase4RetryBudget | type={var_type} slot={slot} "
+-                                f"stop at budget={slot_budget}/{max_retries}; "
+-                                "a submittable candidate already exists"
++                                f"Phase4PEEditRecovery | slot={slot} retry={retry_no} "
++                                f"beyond budget={slot_budget}/{max_retries}; "
++                                "safe fallback retained but both edits are not visible"
+                             )
+-                            break
+-                        bt.logging.info(
+-                            f"Phase4RetryRescue | type={var_type} slot={slot} "
+-                            f"retry={retry_no} beyond budget={slot_budget}; "
+-                            f"no candidate >= {LAST_RESORT_ADAFACE_MIN:.2f} "
+-                            "that passes required QA, slot would score zero"
+-                        )
++                        else:
++                            bt.logging.info(
++                                f"Phase4RetryRescue | type={var_type} slot={slot} "
++                                f"retry={retry_no} beyond budget={slot_budget}; "
++                                f"no candidate >= {LAST_RESORT_ADAFACE_MIN:.2f} "
++                                "that passes required QA, slot would score zero"
++                            )
+                     waiters = self._gpu_waiter_count()
+                     rem = _remaining_s()
+                     required = _required_attempt_seconds(var_type)

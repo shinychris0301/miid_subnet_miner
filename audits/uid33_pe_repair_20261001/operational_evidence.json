@@ -1,0 +1,24 @@
+{
+  "cache_failed_attempts": 825,
+  "cache_zero_requests": 33,
+  "first_cache_error_local": "2026-09-30T05:47:44",
+  "last_cache_error_local": "2026-09-30T11:50:52",
+  "metagraph": {
+    "block": 9187178,
+    "uid20": {
+      "incentive": 9.155413135886192e-05,
+      "emission": 0.013586114160716534,
+      "consensus": 7.629510946571827e-05
+    },
+    "uid33": {
+      "incentive": 0.0,
+      "emission": 0.0015075670089572668,
+      "consensus": 0.0
+    }
+  },
+  "current_offline_cache_check": {
+    "passed": true,
+    "broken_or_missing_files": [],
+    "snapshot_revision": "e7b7dc27f91deacad38e78976d1f2b499d76a294"
+  }
+}

@@ -1,0 +1,28 @@
+# Isolated CPU venv for the SN54 voice-clone worker (MIID/miner/voice_worker.py).
+# Never install into the miner venv.
+#   uv venv /home/k2/voice_env --python /usr/bin/python3.11
+#   uv pip install --python /home/k2/voice_env/bin/python torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+#   uv pip install --python /home/k2/voice_env/bin/python --no-deps chatterbox-tts==0.1.7
+#   uv pip install --python /home/k2/voice_env/bin/python -r requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+# Weights: ResembleAI/chatterbox (ve.pt, t3_mtl23ls_v2.safetensors, s3gen.pt, grapheme_mtl_merged_expanded_v1.json,
+#   conds.pt, Cangjie5_TC.json) in /home/k2/voice_models/chatterbox (MIID_VOICE_CKPT);
+#   speechbrain/spkrec-ecapa-voxceleb + Systran/faster-whisper-small in the HF cache.
+torch==2.6.0+cpu
+torchaudio==2.6.0+cpu
+numpy<2
+librosa==0.11.0
+s3tokenizer
+transformers==5.2.0
+diffusers==0.29.0
+resemble-perth>=1.0.0
+setuptools<81
+conformer==0.3.2
+safetensors==0.5.3
+pyloudnorm
+omegaconf
+pykakasi==2.3.0
+spacy-pkuseg
+speechbrain==1.1.1
+faster-whisper==1.2.1
+soundfile
+psutil

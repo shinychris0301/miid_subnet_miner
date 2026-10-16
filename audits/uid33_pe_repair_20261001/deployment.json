@@ -1,0 +1,71 @@
+{
+  "authorized_by": "User written operator handoff 2026-10-01 for this repair",
+  "baseline_sha256": "6bd4c83f9142f33f0cdf4d0516c9993ee63b0c4cf4a8e81994313a8f1157cf83",
+  "backup": "/home/k2/MIID-subnet/neurons/miner.py.bak_pe_edit_recovery_20261001",
+  "log_offset_before_patch": 708638804,
+  "prepared_utc": "2026-10-01T11:01:05.145522+00:00",
+  "unchanged_env_sha256": "e61cf9c1b30f0a03a35fd9938ad1c4f2ae720c2273023829d09683ec32d372fe",
+  "old_pid": 2668,
+  "old_process_start_local": "2026-10-01T04:39:46",
+  "drained_requests": 15,
+  "restart_log_offset": 708639208,
+  "restart_utc": "2026-10-01T11:02:25.378109+00:00",
+  "new_pid": 226375,
+  "new_process_pm_uptime": 1790852633651,
+  "pm2_status_after_restart": "online",
+  "restart_count_after_restart": 1,
+  "restart_recovery": "First prescribed restart failed on stale PM2 PID; second prescribed restart succeeded after old PID exited.",
+  "restart_recovery_verified_utc": "2026-10-01T11:04:36.287730+00:00",
+  "verified_runtime_settings": {
+    "MIID_MODEL": "pulid_flux2",
+    "MIID_LAST_RESORT_ADAFACE_MIN": "0.60",
+    "MIID_SEQUENTIAL_CPU_OFFLOAD": "0",
+    "MIID_INFERENCE_STEPS": "8",
+    "MIID_LAST_RESORT_FILL": "1",
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_TRIM_THRESHOLD_": "131072",
+    "MALLOC_MMAP_THRESHOLD_": "65536",
+    "MIID_PLACEMENT": "hybrid"
+  },
+  "deployed_source_sha256": "3de87798032016fe507069e2d546ac147d0e17bd0477071d90270d396438c0da",
+  "validation": {
+    "syntax": "passed",
+    "reviewed_staged_source_matches_deployed": true,
+    "branch_checks_passed": 13,
+    "offline_snapshot_disk_check": "passed",
+    "identity_and_QA_and_deadline_logic_AST_preservation": "passed"
+  },
+  "axon_listen_verified": {
+    "pid": 226375,
+    "port": 18091
+  },
+  "final_health": {
+    "name": "sn54-miner",
+    "pid": 226375,
+    "status": "online",
+    "restart_count": 1,
+    "axon_18091_listening": true,
+    "axon_pid_matches": true,
+    "gpu": "10653, 16311, 2"
+  },
+  "initial_live_summary": {
+    "observed_utc": "2026-10-01T11:20:30.920059+00:00",
+    "completed_requests": 1,
+    "initial_30_request_target_met": false,
+    "full_requests": 0,
+    "slot_fill_fraction": 0.8,
+    "mean_elapsed_s": 383.0,
+    "median_elapsed_s": 383.0,
+    "completed_requests_with_extra_PE_retry": 0,
+    "extra_PE_retry_events": 0,
+    "PE_final_decision_counts": {
+      "SUBMIT_BEST": 1
+    },
+    "mean_PE_final_identity": 0.6018,
+    "generation_error_count": 0,
+    "deployed_source_unchanged": true,
+    "settings_file_unchanged": true
+  },
+  "quality_and_rewards_effect": "Unmeasured: no qualifying edit-recovery request observed, dashboard grades universally zero.",
+  "temporary_observer_stopped": true
+}
