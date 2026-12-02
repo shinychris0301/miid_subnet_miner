@@ -641,34 +641,85 @@ def _demote_combo_expression_wording(prompt: str, *, aggressive: bool = False) -
 _BACKGROUND_FALLBACK_SCENES = {
     # 2026-09-05 bgin: stronger INDOOR destinations so background_in first ada
     # lands ~0.65–0.72 (prior living-room/office near-copies → ~0.80+ skip).
+    # 2026-10-25: two destinations per tier made thousands of submissions share
+    # the same kitchen/cafe/gym/atrium scene (reviewer grade "Duplicate" -0.6
+    # seen on background_in). Larger pools of the same concrete style.
     "light": {
         "indoor": (
             "a fully different windowless kitchen with tiled backsplash, cabinets, and island depth",
             "a clearly different bookstore aisle with tall shelves, carpet, and warm ceiling lights",
+            "a home study with built-in walnut bookshelves, a desk lamp, and a framed print",
+            "a quiet hotel room with a headboard wall, bedside lamps, and heavy curtains drawn",
+            "a dental clinic waiting room with upholstered chairs, a reception counter, and wall art",
+            "a small bakery interior with glass pastry cases, menu boards, and pendant lights",
+            "a carpeted conference room with a long table, office chairs, and a wall screen",
+            "a cozy living room with a sofa, a patterned rug, a floor lamp, and framed photos",
+            "a music practice room with acoustic foam panels, a piano, and a guitar on a stand",
+            "a hair salon interior with mirror stations, styling chairs, and shelf lighting",
+            "a school classroom with desks, a chalkboard, and bulletin boards on the walls",
+            "a pharmacy aisle with shelves of boxed products and bright ceiling lights",
         ),
         "outdoor": (
             "a busy outdoor waterfront promenade with railings, boats, open sky, and deep horizon",
             "a tree-lined city boulevard with storefronts, sidewalks, traffic, and bright open sky",
+            "a suburban street with front lawns, parked cars, and maple trees under open sky",
+            "a public park lawn with benches, a fountain, and tall trees in daylight",
+            "a small-town main street with brick shopfronts, awnings, and lamp posts",
+            "a riverside walking path with a railing, reeds, and a distant bridge",
+            "a university campus quad with stone buildings, paths, and green lawns",
+            "a botanical garden path with flower beds, hedges, and a greenhouse behind",
         ),
     },
     "medium": {
         "indoor": (
             "a busy cafe interior with marble tables, counter, pendant lights, and enclosed walls",
             "an indoor gym weight room with racks, mats, mirrors, and fluorescent ceiling lights",
+            "a public library reading room with long wooden tables, green lamps, and book stacks",
+            "a restaurant dining room with booths, table settings, and warm wall sconces",
+            "a hospital corridor with handrails, doors, and bright overhead panel lights",
+            "an open-plan office with desks, monitors, glass partitions, and ceiling lights",
+            "a supermarket aisle with stocked shelves, price tags, and long fluorescent lights",
+            "an indoor swimming pool hall with tiled walls, lane ropes, and high ceilings",
+            "a museum hall with display cases, track lighting, and polished floors",
+            "a hotel lobby with a reception desk, armchairs, and a marble floor",
+            "a clothing boutique with garment racks, mirrors, and spotlit shelves",
+            "a recording studio control room with a mixing desk, monitors, and wood panels",
         ),
         "outdoor": (
             "an outdoor farmers market square with stalls, canopies, pavement, and open air",
             "a mountain overlook trail with rocks, pines, wide vista, and clear sky",
+            "a sandy beach with dunes, beach grass, and ocean waves under open sky",
+            "a city rooftop terrace with railings, planters, and a skyline view",
+            "a cobblestone old-town square with a clock tower and cafe tables outdoors",
+            "a harbor quay with fishing boats, crates, and gulls under open sky",
+            "a forest trail with tall pines, ferns, and dappled sunlight",
+            "a vineyard hillside with rows of vines and rolling hills under sky",
         ),
     },
     "far": {
         "indoor": (
             "a multi-level indoor atrium lobby with stone floors, escalators, and tall glass walls indoors",
             "a university lecture hall with tiered seats, a large whiteboard, and ceiling projectors",
+            "an airport departure lounge interior with rows of seats, gate signs, and high ceilings",
+            "an indoor shopping mall concourse with storefronts, railings, and skylights above",
+            "a cathedral-like hall interior with tall columns, arches, and warm chandeliers",
+            "an indoor ice rink arena with boards, bleachers, and bright arena lights",
+            "a train station main hall interior with departure boards, benches, and arched ceiling",
+            "a warehouse interior with tall metal shelving, pallets, and industrial lamps",
+            "a theater auditorium with red velvet seats, balcony tiers, and stage lights",
+            "a modern laboratory with benches, glassware, fume hoods, and white walls",
+            "an indoor basketball court with polished wood floor, hoops, and stands",
+            "a grand ballroom with chandeliers, parquet floor, and mirrored walls",
         ),
         "outdoor": (
             "a coastal boardwalk with pier pylons, ocean horizon, and open sky",
             "a stadium plaza outdoors with wide paving, banners, crowd depth, and sky",
+            "a desert canyon overlook with red rock walls and a wide blue sky",
+            "a snowy mountain village street with chalets and pine-covered slopes",
+            "a tropical beach with palm trees, white sand, and turquoise water",
+            "a busy downtown crosswalk with skyscrapers, taxis, and open sky",
+            "a lakeside pier with wooden planks, moored boats, and forested hills",
+            "a historic castle courtyard with stone walls and towers under open sky",
         ),
     },
 }
@@ -681,6 +732,12 @@ _BG_IN_ESCALATE_DESTINATIONS = (
     "a subway station concourse with tiled walls, overhead signs, and benches (fully enclosed indoors)",
     "a modern art gallery with white walls, spotlights, and large canvases",
     "a glass-walled office atrium with indoor plants, stone floors, and mezzanine railings",
+    "a bowling alley interior with lanes, ball returns, and neon wall signs",
+    "an indoor climbing gym with colorful holds on tall walls and crash mats",
+    "a laundromat with rows of washing machines, folding tables, and tiled floor",
+    "a cinema lobby with a concession counter, movie posters, and carpet",
+    "a hardware store aisle with tool racks, paint cans, and fluorescent ceiling lights",
+    "a wine cellar with stone arches, oak barrels, and warm wall lamps",
 )
 # Aggressive outdoor / scene destinations for background_out / background_edit
 # TOO_SIMILAR escalate (aim ada ≤0.78 with CLEAR place change).
@@ -691,8 +748,42 @@ _BG_OUT_ESCALATE_DESTINATIONS = (
     "an outdoor farmers market with stalls, canopies, pavement, and open air",
     "a residential street with porches, parked cars, trees, and clear sky",
     "a mountain trail overlook with rocks, pines, and wide outdoor vista",
+    "a sandy beach with dunes, beach grass, and ocean waves under open sky",
+    "a cobblestone old-town square with a clock tower and cafe tables outdoors",
+    "a harbor quay with fishing boats, crates, and open sky",
+    "a university campus quad with stone buildings, paths, and green lawns",
+    "a desert canyon overlook with red rock walls and a wide blue sky",
+    "a lakeside pier with wooden planks, moored boats, and forested hills",
 )
 _BACKGROUND_FALLBACK_CALL = 0
+
+# 2026-10-25: one background destination per generation call. The base prompt,
+# the accessory scene lock, the escalate wording and the miner's retry dest swap
+# each drew their own random room, so one prompt could name a cafe AND a gym
+# and Klein rendered a split backdrop (archived live sample, graded Unclear /
+# Duplicate class). Reset at the start of generate_single_variation.
+_BG_DEST_CTX: Dict[str, Optional[str]] = {"dest": None}
+
+
+def _reset_bg_destination(variation_request: Any) -> None:
+    forced = None
+    detail = (
+        getattr(variation_request, "detail", None)
+        or (variation_request.get("detail") if isinstance(variation_request, dict) else None)
+        or ""
+    )
+    m = re.search(r"SCENE REPLACE to ([^.]{8,240})\.", str(detail))
+    if m:
+        forced = m.group(1).strip()
+    _BG_DEST_CTX["dest"] = forced
+
+
+def _bg_destination(pool) -> str:
+    dest = _BG_DEST_CTX.get("dest")
+    if not dest:
+        dest = random.choice(tuple(pool))
+        _BG_DEST_CTX["dest"] = dest
+    return dest
 
 
 def _background_fallback_scene(intensity: str) -> Tuple[str, str]:
@@ -1994,7 +2085,7 @@ def _get_prompt_from_request(
             if key == "background_in":
                 # 2026-09-05 bgin / 2026-09-06 midband: ALL tiers get a concrete
                 # different ROOM/BUILDING so first-pass AdaFace lands ~0.65–0.72.
-                dest = random.choice(
+                dest = _bg_destination(
                     _BACKGROUND_FALLBACK_SCENES[background_key]["indoor"]
                 )
                 edit_spec = (
@@ -2006,7 +2097,7 @@ def _get_prompt_from_request(
             elif key == "background_out":
                 # 2026-09-06 midband: BG_out first-pass was landing ada ~0.80–0.86
                 # (BgTooSimilarSkip). Force concrete outdoor dest like BG_in.
-                dest = random.choice(
+                dest = _bg_destination(
                     _BACKGROUND_FALLBACK_SCENES[background_key]["outdoor"]
                 )
                 edit_spec = (
@@ -2022,7 +2113,7 @@ def _get_prompt_from_request(
                 dest_env = "indoor" if env == "indoor" else "outdoor"
                 if dest_env not in ("indoor", "outdoor"):
                     dest_env = "outdoor"
-                dest = random.choice(
+                dest = _bg_destination(
                     _BACKGROUND_FALLBACK_SCENES[background_key][dest_env]
                 )
                 if dest_env == "indoor":
@@ -2097,10 +2188,24 @@ def _get_prompt_from_request(
                     "obvious in the mouth, eyes, and brows; never reduce a far expression "
                     "to a small closed-mouth smile. Still the same person."
                 )
+            # 2026-10-26: validator graded light/medium expression -0.4
+            # "Misleading" or 0 whenever identity was >= 0.81 (11 of 23); the
+            # archived outputs had edit scores 0.11-0.29 (near-copies).
             elif inten == "light":
-                expr_amt = "subtle but visible expression shift (soft smile or slight frown)."
+                expr_amt = (
+                    "a small but clearly visible change of expression: a gentle "
+                    "closed-mouth smile with lifted cheeks and softened eyes, or "
+                    "slightly raised brows with an attentive look; the new mood "
+                    "must be noticeable at a glance, never a near-copy."
+                )
             else:
-                expr_amt = "noticeable expression change (mouth corners and eyes move)."
+                expr_amt = (
+                    "a clearly visible change of expression: an open smile showing "
+                    "the upper teeth with lifted cheeks, a mildly surprised look with "
+                    "raised brows and parted lips, or a serious frown with lowered "
+                    "brows and firm lips; the whole face must read as a different "
+                    "mood at a glance, never a near-copy."
+                )
             edit_line = (
                 f"Change facial expression only ({intensity}): {edit_spec}. {expr_amt} "
                 "Do not redesign bone structure, eyes, nose shape, or identity. "
@@ -2705,7 +2810,7 @@ def _apply_edit_boost(prompt: str, edit_boost: int, var_type: str = "") -> str:
             if vt_esc == "background_in":
                 # Dual-fix: slight nudge kept face-copy (0.80→0.79→0.84). Force a
                 # completely different indoor ROOM/BUILDING destination.
-                dest = random.choice(_BG_IN_ESCALATE_DESTINATIONS)
+                dest = _bg_destination(_BG_IN_ESCALATE_DESTINATIONS)
                 return (
                     "BACKGROUND_IN ESCALATE — previous indoor attempt was TOO_SIMILAR "
                     "(AdaFace >0.78 / FAIL_EDIT near-copy). MOVE the person to a "
@@ -2717,7 +2822,7 @@ def _apply_edit_boost(prompt: str, edit_boost: int, var_type: str = "") -> str:
                 )
             vt_esc2 = str(var_type).strip().lower()
             if vt_esc2 in ("background_out", "background_edit"):
-                dest = random.choice(_BG_OUT_ESCALATE_DESTINATIONS)
+                dest = _bg_destination(_BG_OUT_ESCALATE_DESTINATIONS)
                 return (
                     "BACKGROUND_OUT ESCALATE — previous attempt was TOO_SIMILAR "
                     "(AdaFace >0.78 / FAIL_EDIT near-copy). MOVE the person to a "
@@ -2738,6 +2843,25 @@ def _apply_edit_boost(prompt: str, edit_boost: int, var_type: str = "") -> str:
         # PE/LE/face-combo: stronger visible lighting/expression wording so
         # retry clears edit_applied floors into ada 0.60–0.78 (not skip).
         vt_face = str(var_type).lower()
+        # 2026-10-25: single pose/expression retries used the combo wording
+        # below, which asked a pose_edit for a "clearer smile" and an
+        # expression_edit for a "pose shift" -- a second, unrequested variation.
+        if vt_face.strip() == "pose_edit":
+            return (
+                "POSE RETRY — the previous head turn was too small to see. Turn the "
+                "head itself more clearly at the requested intensity; change ONLY the "
+                "head angle. Keep the original expression and closed mouth exactly; "
+                "do not add a smile. Keep the SAME person. "
+                f"{joined}"
+            )
+        if vt_face.strip() == "expression_edit":
+            return (
+                "EXPRESSION RETRY — the previous expression change was too small to "
+                "see. Make the requested expression clearly visible; change ONLY the "
+                "facial expression. Keep the head pose and angle exactly as in the "
+                "reference; do not turn or tilt the head. Keep the SAME person. "
+                f"{joined}"
+            )
         if (
             "expression" in vt_face
             or "lighting" in vt_face
@@ -2867,9 +2991,23 @@ def _apply_edit_boost(prompt: str, edit_boost: int, var_type: str = "") -> str:
                 "Do not redesign eye size, nose width, lip/tooth proportions, cheeks, "
                 "jaw, or apparent age. Aim AdaFace >= 0.65 (hard floor 0.60; prefer 0.68–0.78). "
             )
+        _single_face = str(var_type).strip().lower()
+        if _single_face in ("pose_edit", "expression_edit"):
+            _only = (
+                "Keep the requested head turn visible but milder than the previous "
+                "attempt, and keep the original expression; change only the head angle. "
+                if _single_face == "pose_edit" else
+                "Keep the requested expression visible but milder than the previous "
+                "attempt, and keep the head pose exactly; change only the expression. "
+            )
+            recovery_lead = f"IDENTITY RECOVERY RETRY: {_only}"
+        else:
+            recovery_lead = (
+                "IDENTITY RECOVERY RETRY: Keep BOTH requested edits visible but milder "
+                "than the previous attempt while re-posing/re-expressing this exact face. "
+            )
         return (
-            "IDENTITY RECOVERY RETRY: Keep BOTH requested edits visible but milder "
-            "than the previous attempt while re-posing/re-expressing this exact face. "
+            f"{recovery_lead}"
             f"{pose_expr_bound}"
             "Preserve iris size and colour, eyelid shape, natural lashes, nose bridge "
             "and width, jawline, lip thickness, and tooth proportions. Eyelids, brows, "
@@ -2906,6 +3044,60 @@ def _repair_far_le_lighting(base_image, generated_image, var_type, raw_intensity
     return repaired
 
 
+# 2026-11-02 live A/B test (owner-approved). Klein has no identity adapter, so pose and
+# expression drift from the seed; leaders hold about 0.82 where ours sit at 0.64-0.73.
+# Arm 1 adds a 512 px seed-face crop as a second reference on those edits. Offline on
+# real prompts, 15 same-noise pairs: AdaFace gain p50 +0.047, ArcFace +0.058, about 3 s
+# more per image, smile and head turn kept. Reference after the edit instead (second
+# pass) erased both, and 12 steps gave no gain. Off: MIID_FACE_REF_CANARY=0.
+FACE_REF_CANARY = os.environ.get("MIID_FACE_REF_CANARY", "1").strip().lower() not in ("0", "false", "no")
+FACE_REF_ALL = os.environ.get("MIID_FACE_REF_ALL", "0").strip().lower() not in ("0", "false", "no")
+FACE_REF_SIZE = int(os.environ.get("MIID_FACE_REF_SIZE", "512"))
+
+
+def face_ref_canary_arm(challenge_id) -> int:
+    """Hash bit 6, same hash as the other live arms."""
+    import hashlib
+    return (int.from_bytes(
+        hashlib.blake2b(str(challenge_id or "").encode(), digest_size=4).digest(), "big"
+    ) >> 6) & 1
+
+
+def _seed_face_reference(seed):
+    """Square face crop of the seed for ``_face_reference_pipe``; None without a face."""
+    from MIID.miner.ada_face_compare import detect_face_bbox
+
+    box = detect_face_bbox(seed)
+    if box is None:
+        return None
+    x1, y1, x2, y2 = box
+    side = min(max(x2 - x1, y2 - y1) * 1.25, *seed.size)
+    if side <= 0:
+        return None
+    left = max(0, min(seed.width - side, (x1 + x2 - side) / 2))
+    top = max(0, min(seed.height - side, (y1 + y2 - side) / 2))
+    crop = seed.convert("RGB").crop((int(left), int(top), int(left + side), int(top + side)))
+    return crop.resize((FACE_REF_SIZE, FACE_REF_SIZE), Image.Resampling.LANCZOS)
+
+
+def _face_reference_pipe(pipe, reference):
+    """Condition every diffusion step on the seed face; never paste pixels into the output."""
+
+    def conditioned(**call):
+        images = call.get("image")
+        if not isinstance(images, list) or len(images) != 1:
+            return pipe(**call)
+        call["image"] = [images[0], reference]
+        call["prompt"] = (
+            "Edit image 1. Image 2 is a close-up identity reference of the same person. "
+            "Keep that person's facial features while applying the requested change. "
+            "Output one photograph, not a collage. " + call["prompt"]
+        )
+        return pipe(**call)
+
+    return conditioned
+
+
 def _pe_identity_reference_pipe(pipe):
     """Condition on an original-face crop; never paste pixels into the output."""
     from MIID.miner.ada_face_compare import detect_face_bbox
@@ -2937,6 +3129,480 @@ def _pe_identity_reference_pipe(pipe):
     return conditioned
 
 
+def _medium_direction_supported(description):
+    return not re.search(r'\b(backlit|backlight|rim\s+light|silhouette|overhead|underlighting)\b|from\s+(?:above|below)|top[- ]down', str(description).lower())
+
+def _medium_lighting_proof_ok(metrics):
+    import math
+    try:
+        values = {name: float(metrics[name]) for name in (
+            'left_gain_ev', 'right_gain_ev', 'directional_delta_ev',
+            'highlight_clip_increase', 'shadow_clip_increase', 'face_changed_fraction')}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    return (all(math.isfinite(value) for value in values.values())
+            and abs(values['directional_delta_ev']) >= 0.35
+            and max(abs(values['left_gain_ev']), abs(values['right_gain_ev'])) <= 1.25
+            and values['highlight_clip_increase'] <= 0.01
+            and values['shadow_clip_increase'] <= 0.005
+            and values['face_changed_fraction'] >= 0.5)
+
+def _lighting_linear(rgb):
+    import numpy as np
+    return np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+
+def _medium_lighting_metrics(original, candidate, bbox=None):
+    import numpy as np
+    if original.size != candidate.size:
+        return {}
+    if bbox is None:
+        from MIID.miner.face_ops import detect_face
+        face = detect_face(original)
+        if not face.get('ok'):
+            return {}
+        bbox = face['bbox']
+    a = np.asarray(original.convert('RGB'), dtype=np.float32) / 255.0
+    b = np.asarray(candidate.convert('RGB'), dtype=np.float32) / 255.0
+    h, w = a.shape[:2]
+    x1, y1, x2, y2 = [int(v) for v in bbox]
+    x1, x2 = max(0, x1), min(w, x2)
+    y1, y2 = max(0, y1), min(h, y2)
+    a, b = a[y1:y2, x1:x2], b[y1:y2, x1:x2]
+    if min(a.shape[:2], default=0) < 8:
+        return {}
+    luma = np.asarray([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    u, v = _lighting_linear(a) @ luma, _lighting_linear(b) @ luma
+    cut = u.shape[1] // 2
+    left_ev = float(np.log2((v[:, :cut].mean() + 1e-6) / (u[:, :cut].mean() + 1e-6)))
+    right_ev = float(np.log2((v[:, cut:].mean() + 1e-6) / (u[:, cut:].mean() + 1e-6)))
+    return {
+        'left_gain_ev': left_ev,
+        'right_gain_ev': right_ev,
+        'directional_delta_ev': left_ev - right_ev,
+        'highlight_clip_increase': float((b >= 254 / 255).any(axis=2).mean() - (a >= 254 / 255).any(axis=2).mean()),
+        'shadow_clip_increase': float((b <= 1 / 255).all(axis=2).mean() - (a <= 1 / 255).all(axis=2).mean()),
+        'face_changed_fraction': float(np.any(a != b, axis=2).mean()),
+    }
+
+def _render_medium_lighting(img, description='', seed=''):
+    import hashlib
+    import numpy as np
+    from PIL import Image
+    from MIID.miner.face_ops import detect_face
+    face = detect_face(img)
+    if not face.get('ok'):
+        return img.copy()
+    a = np.asarray(img.convert('RGB'), dtype=np.float32) / 255.0
+    h, w = a.shape[:2]
+    x1, y1, x2, y2 = face['bbox']
+    cx = (x1 + x2) * 0.5
+    fw = max(8.0, float(x2 - x1))
+    # Select an explicit requested source side; otherwise change the existing
+    # key/fill balance. This is a smooth whole-frame light field, not a head mask.
+    text = str(description).lower()
+    if re.search(r'(?:from|on|at|toward|towards|key\s+light\s+to)\s+(?:the\s+)?left\b', text):
+        direction = -1.0
+    elif re.search(r'(?:from|on|at|toward|towards|key\s+light\s+to)\s+(?:the\s+)?right\b', text):
+        direction = 1.0
+    else:
+        ref = a[max(0, int(y1)):min(h, int(y2)), max(0, int(x1)):min(w, int(x2))]
+        mid = max(1, ref.shape[1] // 2)
+        direction = 1.0 if ref[:, :mid].mean() >= ref[:, mid:].mean() else -1.0
+    token = hashlib.blake2b(str(seed).encode(), digest_size=4).digest()
+    jitter = (int.from_bytes(token, 'big') / (2**32 - 1) - 0.5) * 0.04
+    xx = np.arange(w, dtype=np.float32)[None, :]
+    field = np.tanh((xx - cx) / (fw * 0.48)) * direction
+    gain = np.exp2(0.30 + jitter + 0.90 * field)
+    linear = _lighting_linear(a) * gain[..., None]
+    # A smooth highlight shoulder retains detail instead of clipping bright skin.
+    peak = linear.max(axis=2, keepdims=True)
+    mapped_peak = np.where(peak <= 0.80, peak,
+                          0.80 + 0.16 * (1.0 - np.exp(-np.maximum(peak - 0.80, 0.0) / 0.16)))
+    linear *= mapped_peak / np.maximum(peak, 1e-8)
+    srgb = np.where(linear <= 0.0031308, linear * 12.92,
+                    1.055 * np.power(np.maximum(linear, 0.0), 1 / 2.4) - 0.055)
+    return Image.fromarray(np.clip(np.rint(srgb * 255.0), 0, 255).astype(np.uint8), 'RGB')
+
+
+# 2026-10-24 tiered CV relight. Validator lighting grades were "Misleading"
+# (-0.4) or +0.2 whenever remote identity was >= ~0.95: light CV relights sat at
+# local AdaFace median 0.987 and far CV (0.97) was rejected as too similar, after
+# which diffusion retries returned 0.50-0.78 identity with almost no lighting
+# change. Top miners earn +1.0 at identity 0.72-0.94. One whole-frame directional
+# light field per tier, with amplitude raised on retries instead of switching to
+# diffusion. Medium at amp 1.0 is identical to _render_medium_lighting.
+LIGHTING_TIERED = os.environ.get("MIID_LIGHTING_TIERED", "1").strip().lower() not in ("0", "false", "no")
+# tier: (offset_ev, slope_ev, contrast, colour_cast)
+_LIGHTING_TIER_PARAMS = {
+    'light': (0.18, 0.50, 0.10, 0.00),
+    'medium': (0.30, 0.90, 0.00, 0.00),
+    'far': (-0.40, 1.25, 0.22, 0.12),
+}
+_LIGHTING_TIER_MIN_DELTA_EV = {'light': 0.20, 'medium': 0.35, 'far': 0.70}
+LIGHTING_CV_AMP_MAX = 2.2
+
+
+def lighting_cv_amp(strength_scale):
+    """Pass-one strength_scale 0.9 -> amplitude 1.0; retries scale it."""
+    try:
+        value = float(strength_scale) / 0.9
+    except (TypeError, ValueError, OverflowError):
+        return 1.0
+    if value != value:
+        return 1.0
+    return float(min(LIGHTING_CV_AMP_MAX, max(0.5, value)))
+
+
+def _tiered_lighting_proof_ok(metrics, tier):
+    import math
+    tier = str(tier).strip().lower()
+    if tier not in _LIGHTING_TIER_MIN_DELTA_EV:
+        return False
+    try:
+        values = {name: float(metrics[name]) for name in (
+            'left_gain_ev', 'right_gain_ev', 'directional_delta_ev',
+            'highlight_clip_increase', 'shadow_clip_increase', 'face_changed_fraction')}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    return (all(math.isfinite(value) for value in values.values())
+            and abs(values['directional_delta_ev']) >= _LIGHTING_TIER_MIN_DELTA_EV[tier]
+            and max(abs(values['left_gain_ev']), abs(values['right_gain_ev'])) <= 3.0
+            and values['highlight_clip_increase'] <= 0.01
+            and values['shadow_clip_increase'] <= 0.01
+            and values['face_changed_fraction'] >= 0.5)
+
+
+def _render_tier_lighting(img, tier, description='', seed='', amp=1.0):
+    import hashlib
+    import numpy as np
+    from PIL import Image
+    from MIID.miner.face_ops import detect_face
+    tier = str(tier).strip().lower()
+    if tier not in _LIGHTING_TIER_PARAMS:
+        return img.copy()
+    face = detect_face(img)
+    if not face.get('ok'):
+        return img.copy()
+    offset, slope, contrast, cast = _LIGHTING_TIER_PARAMS[tier]
+    amp = float(min(LIGHTING_CV_AMP_MAX, max(0.5, float(amp))))
+    if tier == "light" and amp > 1.0:
+        # 2026-10-25: light retries still ended at validator identity 0.95-0.96
+        # (graded +0.2) on lighting-robust faces; stretch the light ladder so
+        # retry two reaches roughly a first-pass medium light field.
+        amp = min(3.2, 1.0 + (amp - 1.0) * 1.8)
+    a = np.asarray(img.convert('RGB'), dtype=np.float32) / 255.0
+    h, w = a.shape[:2]
+    x1, y1, x2, y2 = face['bbox']
+    cx = (x1 + x2) * 0.5
+    fw = max(8.0, float(x2 - x1))
+    text = str(description).lower()
+    if re.search(r'(?:from|on|at|toward|towards|key\s+light\s+to)\s+(?:the\s+)?left\b', text):
+        direction = -1.0
+    elif re.search(r'(?:from|on|at|toward|towards|key\s+light\s+to)\s+(?:the\s+)?right\b', text):
+        direction = 1.0
+    else:
+        ref = a[max(0, int(y1)):min(h, int(y2)), max(0, int(x1)):min(w, int(x2))]
+        mid = max(1, ref.shape[1] // 2)
+        direction = 1.0 if ref[:, :mid].mean() >= ref[:, mid:].mean() else -1.0
+    token = int.from_bytes(hashlib.blake2b(str(seed).encode(), digest_size=4).digest(), 'big')
+    jitter = (token / (2**32 - 1) - 0.5) * 0.04
+    # The standard far spec says "warm/cool cast": only an exclusive mention
+    # picks the cast; otherwise vary it per challenge.
+    says_warm = bool(re.search(r'\bwarm', text))
+    says_cool = bool(re.search(r'\bcool|\bcold\b|\bblue', text))
+    if says_warm != says_cool:
+        warm = says_warm
+    else:
+        warm = bool((token >> 7) & 1)
+    xx = np.arange(w, dtype=np.float32)[None, :]
+    field = np.tanh((xx - cx) / (fw * 0.48)) * direction
+    gain = np.exp2(offset + jitter + slope * amp * field)
+    linear = _lighting_linear(a) * gain[..., None]
+    if cast > 0:
+        c = cast * amp
+        tint = ([1.0 + c, 1.0, 1.0 - 1.6 * c] if warm
+                else [1.0 - 1.3 * c, 1.0 - 0.2 * c, 1.0 + c])
+        linear = linear * np.asarray(tint, dtype=np.float32)
+    peak = linear.max(axis=2, keepdims=True)
+    mapped_peak = np.where(peak <= 0.80, peak,
+                          0.80 + 0.16 * (1.0 - np.exp(-np.maximum(peak - 0.80, 0.0) / 0.16)))
+    linear *= mapped_peak / np.maximum(peak, 1e-8)
+    srgb = np.where(linear <= 0.0031308, linear * 12.92,
+                    1.055 * np.power(np.maximum(linear, 0.0), 1 / 2.4) - 0.055)
+    if contrast > 0:
+        k = min(0.6, contrast * amp)
+        srgb = np.clip(srgb, 0.0, 1.0)
+        srgb = srgb + k * (srgb * srgb * (3.0 - 2.0 * srgb) - srgb)
+    return Image.fromarray(np.clip(np.rint(srgb * 255.0), 0, 255).astype(np.uint8), 'RGB')
+
+
+def _background_out_identity_recovery_prompt(parsed, source_prompt):
+    """Keep the selected exterior/accessory and face locks inside Klein's window.
+
+    Caller limits this to measured sub-floor outdoor retries on pulid_flux2.
+    Unknown scene/accessory metadata retains the existing prompt unchanged.
+    """
+    scene = re.search(
+        r"(?:FULL OUTDOOR SCENE REPLACE|MILD OUTDOOR SHIFT) to ([^.]+)\.",
+        str(source_prompt),
+    )
+    accessory = _exact_accessory_prompt(parsed)
+    if scene is None or not accessory:
+        return None
+    destination = scene.group(1).strip()
+    if not destination or len(destination) > 240 or len(accessory) > 240:
+        return None
+    return (
+        "Edit this exact reference person; preserve the face rather than creating "
+        "a new person. Keep the same eyes, eyelids, iris colour, nose, lips, jawline, "
+        "facial proportions, age, skin tone and texture. Keep head pose, expression, "
+        "face scale, framing, camera and facial lighting unchanged. "
+        f"REQUIRED ACCESSORY: wear exactly {accessory}. Show it clearly and naturally; "
+        "change hair or clothing only where that accessory requires it, leaving "
+        "the face fully visible. "
+        f"Set the backdrop OUTDOORS in one coherent open-air location: {destination}. "
+        "Make the requested background change visible through the exterior setting "
+        "and scene depth, without moving, restaging or relighting the person. "
+        "The background and specified accessory are the only changes. Preserve "
+        "gender presentation and unrelated accessories. Photorealistic, naturally "
+        "integrated portrait, without cutout borders, duplicated facial edges, "
+        "beautification, makeup, text or watermarks."
+    )
+
+
+BGIN_COMPACT = os.environ.get("MIID_BGIN_COMPACT", "1").strip().lower() not in ("0", "false", "no")
+FACE_COMPACT = os.environ.get("MIID_FACE_COMPACT", "1").strip().lower() not in ("0", "false", "no")
+# 2026-10-25 far-pose canary: single far pose first passes turned ~31 degrees
+# (validator asks >45) and were graded "Good" (label close, not exact). Half of
+# challenges (blake2b(challenge_id) & 1) ask for ~45 degrees inside the normal
+# identity-first prompt; the other half keep the old wording. Identity floor,
+# gates and retries are unchanged. MIID_FAR_POSE_CANARY=0 disables.
+FAR_POSE_CANARY = os.environ.get("MIID_FAR_POSE_CANARY", "1").strip().lower() not in ("0", "false", "no")
+# Promoted 2026-10-25 22:3x ET: canary arm 1 (n=4) matched control first-pass
+# identity (median 0.681 vs 0.681, all PASS first try) with every turn at the
+# metric cap (100% vs 25%) and larger face width/aspect change. ALL=0 returns
+# to the 50/50 canary; CANARY=0 disables the 45-degree wording entirely.
+FAR_POSE_ALL = os.environ.get("MIID_FAR_POSE_ALL", "1").strip().lower() not in ("0", "false", "no")
+_FAR_POSE_OLD = "CLEAR head turn / yaw change (about 25–40 degrees). Face must not stay frontal."
+_FAR_POSE_NEW = (
+    "CLEAR head turn / yaw change of about 45 degrees: a strong three-quarter view "
+    "toward profile with the far eye still partly visible. Face must not stay frontal."
+)
+
+
+def far_pose_canary_arm(challenge_id) -> int:
+    import hashlib
+    return int.from_bytes(
+        hashlib.blake2b(str(challenge_id or "").encode(), digest_size=4).digest(), "big"
+    ) & 1
+
+
+# 2026-10-26 light-pose canary. Light pose first passes turned ~1-2 degrees
+# (edit 0.036, PASS 24-33 %) against the validator's "+-15 degree rotation
+# (slight head tilt or turn)"; the slot filled only through retries at medium
+# wording. Half of challenges (hash bit 1, independent of the far arm) get an
+# explicit 15-degree yaw instruction inside the normal identity-first prompt.
+LIGHT_POSE_CANARY = os.environ.get("MIID_LIGHT_POSE_CANARY", "1").strip().lower() not in ("0", "false", "no")
+LIGHT_POSE_ALL = os.environ.get("MIID_LIGHT_POSE_ALL", "0").strip().lower() not in ("0", "false", "no")
+_LIGHT_POSE_OLD = "small but visible head turn / tilt (about 10–15 degrees)."
+_LIGHT_POSE_NEW = (
+    "a slight but clearly visible head turn of about 15 degrees of yaw to one side: "
+    "rotate the head itself so the face is no longer frontal and one ear begins to "
+    "recede; do not substitute eye gaze or a roll-only tilt."
+)
+
+
+def light_pose_canary_arm(challenge_id) -> int:
+    import hashlib
+    return (int.from_bytes(
+        hashlib.blake2b(str(challenge_id or "").encode(), digest_size=4).digest(), "big"
+    ) >> 1) & 1
+
+# 2026-10-25 single pose/expression. Live prompts were 636-749 Klein tokens
+# (window 512) and the shared escalate text asked a single pose_edit for a
+# "clearer smile" and a single expression_edit for a "mild pose shift" (two
+# variations -> partial grade), capped at 8-12 degrees. Light pose first passes
+# turned ~2 degrees (53% NO_EDIT). One requested change, stated once.
+_POSE_TIER_TEXT = {
+    "light": ("about 15 degrees", "a slight but clearly visible head turn; the face is no longer frontal"),
+    "medium": ("about 30 degrees", "a clear three-quarter view; the far cheek and ear begin to recede"),
+    "far": ("about 40 degrees", "a strong three-quarter view toward profile; the far eye stays visible"),
+}
+_EXPRESSION_TIER_OPTIONS = {
+    "light": (
+        "a slight closed-mouth smile with softly lifted cheeks",
+        "a relaxed, attentive look with gently raised brows and a hint of a smile",
+    ),
+    "medium": (
+        "a clear natural smile with lips slightly parted",
+        "a mildly surprised look with raised brows and slightly parted lips",
+        "a serious, focused expression with lowered brows and firmly closed lips",
+    ),
+    "far": (
+        "a broad laughing expression with an open mouth, visible upper teeth and narrowed eyes",
+        "a strongly surprised expression with high raised brows, wide eyes and an open mouth",
+        "a worried, concerned expression with knitted brows and a tense, downturned mouth",
+    ),
+}
+_FACE_TIER_EMPHASIS = {
+    "light": "Keep it subtle but clearly visible.",
+    "medium": "Make it clearly readable at a glance.",
+    "far": "Make it pronounced and unmistakable.",
+}
+
+
+def _single_face_compact_prompt(vt, tier, variation_request, challenge_id="", edit_boost=0, subject_gender="unknown"):
+    """One-change prompt for single pose_edit / expression_edit (~200 tokens)."""
+    import hashlib
+    tier = str(tier).split("+")[0].strip().lower()
+    vt = str(vt).strip().lower()
+    if vt not in ("pose_edit", "expression_edit") or tier not in _FACE_TIER_EMPHASIS:
+        return None
+    text = " ".join(str(
+        variation_request.get(field, "") if isinstance(variation_request, dict)
+        else getattr(variation_request, field, "") or ""
+    ) for field in ("description", "detail")).lower()
+    token = int.from_bytes(hashlib.blake2b(
+        f"{challenge_id}|{vt}|{tier}".encode(), digest_size=4).digest(), "big")
+    gender = str(subject_gender or "").lower()
+    who = "man" if gender == "male" else "woman" if gender == "female" else "person"
+    keep = (
+        f"Edit this exact reference {who}; preserve the face rather than creating a new "
+        "person. Keep the same eyes, eyelids, iris colour, eyebrows, nose, lip shape, "
+        "jawline, facial proportions, age, skin tone and texture, hairstyle, clothing "
+        "and accessories. Keep face scale, framing, camera, background and lighting "
+        "unchanged. "
+    )
+    if vt == "pose_edit":
+        if re.search(r"\b(to|toward|towards)\s+(the\s+)?left\b", text):
+            side = "left"
+        elif re.search(r"\b(to|toward|towards)\s+(the\s+)?right\b", text):
+            side = "right"
+        else:
+            side = "left" if token & 1 else "right"
+        angle, look = _POSE_TIER_TEXT[tier]
+        change = (
+            f"REQUIRED EDIT: turn the whole head to the person's {side} by {angle} of "
+            f"yaw — {look}. Rotate the head itself; do not substitute eye gaze, a roll-only "
+            "tilt, or a frontal head. Keep the original expression and mouth exactly; "
+            "do not add a smile. "
+        )
+        noun = "head turn"
+    else:
+        options = _EXPRESSION_TIER_OPTIONS[tier]
+        expression = options[token % len(options)]
+        change = (
+            f"REQUIRED EDIT: change only the facial expression to {expression}. "
+            "Keep the head pose and angle exactly as in the reference; do not turn or "
+            "tilt the head. "
+        )
+        noun = "expression"
+    if edit_boost > 0:
+        boost = f"The previous attempt changed too little: make the {noun} clearly visible at this intensity. "
+    elif edit_boost < 0:
+        boost = f"Keep the {noun} visible but slightly milder, and preserve the exact same face above all. "
+    else:
+        boost = ""
+    return (
+        f"{keep}{change}{_FACE_TIER_EMPHASIS[tier]} {boost}"
+        f"The {noun} is the only change. Photorealistic portrait, without duplicated "
+        "facial edges, beautification, makeup, text or watermarks."
+    )
+
+
+def _background_in_compact_prompt(accessory, destination, edit_boost=0):
+    """Indoor scene replace + exact accessory + face/scale lock in ~250 tokens.
+
+    2026-10-25: the stacked background_in accessory prompt measured 990-1130
+    Klein tokens (window 512), so the face-scale/identity locks and on retries
+    the indoor-only constraint were cut off; live far first passes showed face
+    size_delta 0.60-0.67 and ada ~0.62. Returns None for unusable metadata.
+    """
+    accessory = str(accessory or "").strip()
+    destination = str(destination or "").strip()
+    # The bandana geometry text is ~480 chars (~110 tokens); the compact prompt
+    # stays well inside the 512-token window with it.
+    if not accessory or not destination or len(accessory) > 600 or len(destination) > 240:
+        return None
+    if edit_boost > 0:
+        emphasis = ("The previous attempt kept too much of the original backdrop: "
+                    "nothing of the original wall or studio may remain. ")
+    elif edit_boost < 0:
+        emphasis = ("Keep the room change, but the exact same face takes priority "
+                    "over every background detail. ")
+    else:
+        emphasis = ""
+    return (
+        "Edit this exact reference person; preserve the face rather than creating "
+        "a new person. Keep the same eyes, eyelids, iris colour, nose, lips, jawline, "
+        "facial proportions, age, skin tone and texture. Keep head pose, expression, "
+        "face scale, framing, camera and facial lighting unchanged; do not zoom, "
+        "enlarge or crop the person. "
+        f"REQUIRED ACCESSORY: wear exactly {accessory}. Show it clearly and naturally; "
+        "change hair or clothing only where that accessory requires it, leaving "
+        "the face fully visible. "
+        f"Set the backdrop INDOORS in one coherent enclosed interior: {destination}. "
+        "Its walls, furniture, ceiling lights and room depth replace every original "
+        "background pixel. One single room only; no window view, sky, street or "
+        "outdoor scene. "
+        f"{emphasis}"
+        "The background and specified accessory are the only changes. Photorealistic, "
+        "naturally integrated portrait, without cutout borders, duplicated facial "
+        "edges, beautification, makeup, text or watermarks."
+    )
+
+
+BGOUT_COMPACT = os.environ.get("MIID_BGOUT_COMPACT", "1").strip().lower() not in ("0", "false", "no")
+_BGOUT_TIER_SCENE = {
+    "light": "a calm, simple open-air setting with a clear sky and a few natural or street elements",
+    "medium": "a clearly different open-air location with visible depth, ground, sky and surroundings",
+    "far": "a wide, deep open-air scene with a distinct horizon, architecture or landscape and strong depth",
+}
+
+
+def _background_out_compact_prompt(accessory, destination, tier="medium", edit_boost=0):
+    """Outdoor scene replace + exact accessory + face/scale lock in ~250 tokens.
+
+    2026-10-26: live background_out prompts measured 904-1190 Klein tokens
+    (window 512); 390-680 tokens of outdoor/identity constraints were cut off
+    and 54 % of our outdoor grades were "Unclear" (0) at identity 0.63-0.91.
+    Same shape as the indoor compact prompt that fixed background_in.
+    """
+    accessory = str(accessory or "").strip()
+    destination = str(destination or "").strip()
+    tier = str(tier).split("+")[0].strip().lower()
+    # The bandana geometry text is ~480 chars (~110 tokens); the compact prompt
+    # stays well inside the 512-token window with it.
+    if not accessory or not destination or len(accessory) > 600 or len(destination) > 240:
+        return None
+    scene = _BGOUT_TIER_SCENE.get(tier, _BGOUT_TIER_SCENE["medium"])
+    if edit_boost > 0:
+        emphasis = ("The previous attempt kept too much of the original backdrop: nothing "
+                    "of the original wall or studio may remain. ")
+    elif edit_boost < 0:
+        emphasis = ("Keep the outdoor change, but the exact same face takes priority over "
+                    "every background detail. ")
+    else:
+        emphasis = ""
+    return (
+        "Edit this exact reference person; preserve the face rather than creating "
+        "a new person. Keep the same eyes, eyelids, iris colour, nose, lips, jawline, "
+        "facial proportions, age, skin tone and texture. Keep head pose, expression, "
+        "face scale, framing, camera and facial lighting unchanged; do not zoom, "
+        "enlarge or crop the person. "
+        f"REQUIRED ACCESSORY: wear exactly {accessory}. Show it clearly and naturally; "
+        "change hair or clothing only where that accessory requires it, leaving "
+        "the face fully visible. "
+        f"Set the backdrop OUTDOORS in one coherent open-air location: {destination} — "
+        f"{scene}. Sky, ground and surroundings replace every original background "
+        "pixel. One single place only; no indoor room, wall or studio backdrop. "
+        f"{emphasis}"
+        "The background and specified accessory are the only changes. Photorealistic, "
+        "naturally integrated portrait, without cutout borders, duplicated facial "
+        "edges, beautification, makeup, text or watermarks."
+    )
+
+
 def generate_single_variation(
     base_image: Image.Image,
     variation_request: Any,
@@ -2962,6 +3628,7 @@ def generate_single_variation(
       - None/"auto": route by type (CV lighting/screen, diffusion otherwise)
       - "composite"/"cv"/"pasteback": force identity-preserving post path
       - "diffusion": force full model generation
+      - "diffusion_bg_identity": bounded outdoor identity-recovery prompt
 
     Combined ``+`` types use sequential editing when ``MIID_SEQUENTIAL_COMBO=1``.
     """
@@ -2986,6 +3653,7 @@ def generate_single_variation(
     subject_gender = _infer_subject_gender(seed_filename)
     var_type, raw_intensity, resolved_intensity = _get_type_and_intensity(variation_request)
     vt = str(var_type).lower()
+    _reset_bg_destination(variation_request)
     method = (edit_method or "auto").strip().lower()
     id_w = resolve_id_weight(var_type)
     parsed = parse_variation_request(
@@ -3041,7 +3709,60 @@ def generate_single_variation(
             "CVRelight %s intensity=%s (no diffusion — original pixels)",
             var_type, resolved_intensity,
         )
-        gen_image = relight_original(base_image, resolved_intensity)
+        gen_image = None
+        lighting_method = "cv_relight"
+        lighting_amp = None
+        tier_key = str(resolved_intensity).strip().lower()
+        if (LIGHTING_TIERED
+                and vt in {"lighting_edit", "lighting"}
+                and tier_key in _LIGHTING_TIER_PARAMS):
+            lighting_text = " ".join(str(
+                variation_request.get(field, "") if isinstance(variation_request, dict)
+                else getattr(variation_request, field, "")
+            ) for field in ("description", "detail"))
+            if _medium_direction_supported(lighting_text):
+                lighting_amp = lighting_cv_amp(strength_scale)
+                candidate = _render_tier_lighting(
+                    base_image, tier_key, lighting_text,
+                    seed=str(challenge_id or ""), amp=lighting_amp,
+                )
+                proof = _medium_lighting_metrics(base_image, candidate)
+                from MIID.miner.face_ops import edit_applied_floor, edit_applied_score
+                visible = float(edit_applied_score(base_image, candidate, vt, tier_key))
+                selected = (_tiered_lighting_proof_ok(proof, tier_key)
+                            and visible >= edit_applied_floor(vt, tier_key))
+                if selected:
+                    gen_image = candidate
+                    lighting_method = "cv_relight_tiered"
+                logger.info(
+                    "TieredLight | tier=%s amp=%.3f selected=%s edit=%.4f metrics=%s",
+                    tier_key, lighting_amp, selected, visible, proof,
+                )
+        if (gen_image is None
+                and vt in {"lighting_edit", "lighting"}
+                and str(raw_intensity).strip().lower() == "medium"
+                and resolved_intensity == "medium"):
+            lighting_text = " ".join(str(
+                variation_request.get(field, "") if isinstance(variation_request, dict)
+                else getattr(variation_request, field, "")
+            ) for field in ("description", "detail"))
+            if _medium_direction_supported(lighting_text):
+                candidate = _render_medium_lighting(
+                    base_image, lighting_text, seed=str(challenge_id or ""),
+                )
+                proof = _medium_lighting_metrics(base_image, candidate)
+                from MIID.miner.face_ops import edit_applied_floor, edit_applied_score
+                visible = float(edit_applied_score(base_image, candidate, vt, "medium"))
+                if (_medium_lighting_proof_ok(proof)
+                        and visible >= edit_applied_floor(vt, "medium")):
+                    gen_image = candidate
+                    lighting_method = "cv_relight_medium_directional"
+                logger.info(
+                    "MediumDirectionalLight | selected=%s edit=%.4f metrics=%s",
+                    gen_image is not None, visible, proof,
+                )
+        if gen_image is None:
+            gen_image = relight_original(base_image, resolved_intensity)
         return {
             "image": gen_image,
             "variation_type": var_type,
@@ -3053,16 +3774,33 @@ def generate_single_variation(
             "subject_gender": subject_gender,
             "sequential_combo": False,
             "id_weight": id_w,
-            "edit_method": "cv_relight",
+            "edit_method": lighting_method,
+            "lighting_amp": lighting_amp,
         }
 
     if use_cv_screen:
-        logger.info(
-            "CVScreenReplay %s intensity=%s (filter over original)",
-            var_type, resolved_intensity,
-        )
-        gen_image = screen_replay_filter(base_image, resolved_intensity)
+        screen_meta = None
+        if os.environ.get("MIID_SCREEN_COMPOSER", "1").strip() not in ("0", "false", "no"):
+            # Phase 5 C1: requested device + cues around a clean face crop (passes
+            # PL v3 on the face crop; the old full-frame filter did not).
+            from MIID.miner.screen_replay import compose_screen_replay
+            texts = []
+            for attr in ("description", "detail"):
+                val = getattr(variation_request, attr, None)
+                if val is None and isinstance(variation_request, dict):
+                    val = variation_request.get(attr)
+                texts.append(str(val or ""))
+            gen_image, screen_meta = compose_screen_replay(
+                base_image, " ".join(texts), seed=random.randrange(2**31),
+            )
+        else:
+            logger.info(
+                "CVScreenReplay %s intensity=%s (filter over original)",
+                var_type, resolved_intensity,
+            )
+            gen_image = screen_replay_filter(base_image, resolved_intensity)
         return {
+            "screen_replay": screen_meta,
             "image": gen_image,
             "variation_type": var_type,
             "intensity": resolved_intensity,
@@ -3081,6 +3819,16 @@ def generate_single_variation(
     generator = _GENERATORS.get(model_type)
     if generator is None:
         raise RuntimeError(f"No generation handler for model type '{model_type}'")
+
+    # edit_boost 2 starts from an edited anchor, not the seed, so its crop is no reference.
+    face_ref = False
+    if (FACE_REF_CANARY and model_type == "pulid_flux2" and edit_boost != 2
+            and ("pose" in vt or "expression" in vt)
+            and (FACE_REF_ALL or face_ref_canary_arm(challenge_id) == 1)):
+        reference = _seed_face_reference(base_image)
+        if reference is not None:
+            pipe = _face_reference_pipe(pipe, reference)
+            face_ref = True
 
     components = _split_combo_components(var_type, raw_intensity)
     if len(components) <= 1:
@@ -3132,13 +3880,13 @@ def generate_single_variation(
                 # 2026-09-05 bgin: background_in previously skipped this lock
                 # (only background_edit indoor had it) → soft near-copy interiors.
                 if _vt_bg == "background_in" or _intensity_key_local(raw_intensity) == "light":
-                    _dest = random.choice(
-                        _BACKGROUND_FALLBACK_SCENES[
+                    _dest = _bg_destination(
+                        _BG_IN_ESCALATE_DESTINATIONS
+                        if edit_boost > 0 and _vt_bg == "background_in"
+                        else _BACKGROUND_FALLBACK_SCENES[
                             _intensity_key_local(raw_intensity)
                         ]["indoor"]
                     )
-                    if edit_boost > 0 and _vt_bg == "background_in":
-                        _dest = random.choice(_BG_IN_ESCALATE_DESTINATIONS)
                     scene_lock = (
                         "AGGRESSIVE INDOOR SCENE REPLACE (grader-critical): MOVE the person "
                         f"to a DIFFERENT ROOM/BUILDING — {_dest}. Change wall colour, "
@@ -3171,6 +3919,45 @@ def generate_single_variation(
                 "The accessory must be obvious in the photo. "
                 f"{prompt}"
             )
+        compact_scene_prompt = False
+        if (BGIN_COMPACT and acc and vt == "background_in"
+                and model_type == "pulid_flux2"
+                and not _preserves_indoor_context(variation_request)
+                and _BG_DEST_CTX.get("dest")):
+            compact = _background_in_compact_prompt(acc, _BG_DEST_CTX["dest"], edit_boost)
+            if compact is not None:
+                prompt = compact
+                compact_scene_prompt = True
+                logger.info(
+                    "BgInCompactPrompt | chars=%d intensity=%s boost=%d dest=%s",
+                    len(prompt), raw_intensity, edit_boost, _BG_DEST_CTX["dest"][:60],
+                )
+        if (BGOUT_COMPACT and acc and vt == "background_out"
+                and model_type == "pulid_flux2"
+                and method != "diffusion_bg_identity"
+                and _BG_DEST_CTX.get("dest")):
+            compact = _background_out_compact_prompt(
+                acc, _BG_DEST_CTX["dest"], raw_intensity, edit_boost,
+            )
+            if compact is not None:
+                prompt = compact
+                compact_scene_prompt = True
+                logger.info(
+                    "BgOutCompactPrompt | chars=%d intensity=%s boost=%d dest=%s",
+                    len(prompt), raw_intensity, edit_boost, _BG_DEST_CTX["dest"][:60],
+                )
+        compact_identity_prompt = False
+        if (vt == "background_out" and method == "diffusion_bg_identity"
+                and edit_boost < 0
+                and model_type == "pulid_flux2"):
+            compact = _background_out_identity_recovery_prompt(parsed, base_prompt)
+            if compact is not None:
+                prompt = compact
+                compact_identity_prompt = True
+                logger.info(
+                    "BgOutIdentityPrompt | profile=compact_identity chars=%d intensity=%s",
+                    len(prompt), raw_intensity,
+                )
         chal = str(challenge_id or "default")
         gen_image = generator(
             pipe, base_image, prompt, resolved_intensity,
@@ -3191,6 +3978,10 @@ def generate_single_variation(
         register_bg_plate(chal, gen_image)
         total_eff = effective_strength(resolved_intensity, var_type) * float(strength_scale)
         edit_tag = "diffusion_bg_accessory"
+        if compact_identity_prompt:
+            edit_tag += "+compact_identity"
+        if compact_scene_prompt:
+            edit_tag += "+compact_scene"
         logger.info(
             "AccessoryBG %s intensity=%s env=%s accessory=%s strength_scale=%.3f",
             var_type, resolved_intensity, parsed.get("env"), accessory_key, strength_scale,
@@ -3467,14 +4258,51 @@ def generate_single_variation(
             gen_image = match_output_to_seed_size(gen_image, base_image)
         edit_tag = "diffusion_sequential"
     else:
-        prompt = _get_prompt_from_request(
-            variation_request, var_type, raw_intensity,
-            subject_gender=subject_gender,
-            identity_boost=identity_boost or ("+" in str(var_type)),
-            geometry_lock=geometry_lock or ("background" in vt),
-            parsed_request=parsed,
-        )
-        prompt = _apply_edit_boost(prompt, edit_boost, var_type)
+        compact_face = None
+        if (FACE_COMPACT and model_type == "pulid_flux2"
+                and vt in ("pose_edit", "expression_edit")):
+            compact_face = _single_face_compact_prompt(
+                vt, resolved_intensity, variation_request,
+                challenge_id=str(challenge_id or ""), edit_boost=edit_boost,
+                subject_gender=subject_gender,
+            )
+        if compact_face:
+            prompt = compact_face
+            logger.info(
+                "FaceCompactPrompt | type=%s tier=%s boost=%d chars=%d",
+                vt, resolved_intensity, edit_boost, len(prompt),
+            )
+        else:
+            prompt = _get_prompt_from_request(
+                variation_request, var_type, raw_intensity,
+                subject_gender=subject_gender,
+                identity_boost=identity_boost or ("+" in str(var_type)),
+                geometry_lock=geometry_lock or ("background" in vt),
+                parsed_request=parsed,
+            )
+            prompt = _apply_edit_boost(prompt, edit_boost, var_type)
+        far45 = False
+        if (FAR_POSE_CANARY and not compact_face and vt == "pose_edit"
+                and str(resolved_intensity).strip().lower() == "far"
+                and (FAR_POSE_ALL or far_pose_canary_arm(challenge_id) == 1)):
+            canary = prompt.replace(_FAR_POSE_OLD, _FAR_POSE_NEW).replace(
+                "far pose intensity: a clearly visible 20–25 degree head turn",
+                "far pose intensity: a clearly visible 45 degree head turn",
+            )
+            if canary != prompt:
+                prompt = canary
+                far45 = True
+        light15 = False
+        if (LIGHT_POSE_CANARY and not compact_face and vt == "pose_edit"
+                and str(resolved_intensity).strip().lower() == "light"
+                and (LIGHT_POSE_ALL or light_pose_canary_arm(challenge_id) == 1)):
+            canary = prompt.replace(_LIGHT_POSE_OLD, _LIGHT_POSE_NEW).replace(
+                "light pose intensity: a clearly visible 10–15 degree head turn",
+                "light pose intensity: a clearly visible 15 degree head turn",
+            )
+            if canary != prompt:
+                prompt = canary
+                light15 = True
         total_eff = effective_strength(resolved_intensity, var_type) * float(strength_scale)
         logger.info(
             "GenSingle %s strength_scale=%.3f eff=%.4f steps=%d method=%s",
@@ -3485,7 +4313,12 @@ def generate_single_variation(
             var_type=var_type, guidance_scale=None,
             strength_scale=float(strength_scale),
         )
-        edit_tag = "diffusion"
+        edit_tag = (
+            "diffusion_compactface" if compact_face
+            else "diffusion_far45" if far45
+            else "diffusion_light15" if light15
+            else "diffusion"
+        )
 
     # ---- Identity post: align (scale/pos only) + paste-back that never restores pose ----
     # Never overwrite a required accessory with original hair/head pixels.
@@ -3620,6 +4453,8 @@ def generate_single_variation(
             "Output size mismatch? seed_wh=%s out_wh=%s",
             base_image.size, gen_image.size,
         )
+    if face_ref and edit_tag.startswith("diffusion"):
+        edit_tag = f"{edit_tag}+faceref"
     return {
         "image": gen_image,
         "variation_type": var_type,

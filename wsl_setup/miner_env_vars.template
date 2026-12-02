@@ -1,0 +1,27 @@
+# SN54 miner settings — loaded by neurons/miner.py at startup; OVERRIDES the shell.
+# Edit here, then restart with ./restart_miner.sh. Keep this file chmod 600 (holds HF token).
+
+# --- secrets ---
+HF_TOKEN=hf_REPLACE_ME
+
+# --- device / model (16 GB GPU) ---
+FLUX_DEVICE=cuda
+MIID_MODEL=pulid_flux2
+MIID_INFERENCE_STEPS=8
+MIID_SEQUENTIAL_CPU_OFFLOAD=0
+MIID_PLACEMENT=hybrid
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+# --- quality guards (see AGENTS.md hard constraints) ---
+MIID_LAST_RESORT_FILL=1
+
+# --- paths (original repo defaulted to /home/k2) ---
+MIID_SAVE_DEBUG_IMAGES=0
+MIID_IMAGE_SAVE_DIR=__HOME__/miner_image
+MIID_LOCAL_STORAGE=__HOME__/miid_submissions
+MIID_VOICE_PYTHON=__HOME__/voice_env/bin/python
+MIID_VOICE_SOCK=__HOME__/MIID-subnet/.voice_worker.sock
+MIID_VOICE_CKPT=__HOME__/voice_models/chatterbox
+MIID_VOICE_THREADS=10
+MIID_VOICE_TIMEOUT=400
+MIID_VOICE_CANDIDATES=3

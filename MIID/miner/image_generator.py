@@ -436,6 +436,7 @@ def generate_one_variation(
         "accessory_key": item.get("accessory_key"),
         "accessory_prompt": item.get("accessory_prompt"),
         "env": item.get("env"),
+        "screen_replay": item.get("screen_replay"),  # composer device/cues for Phase4ScreenPL
     }
 
 

@@ -18,5 +18,14 @@ fi
 set -a; source ./.miner_env_vars; set +a
 unset MIID_ADAFACE_MIN MIID_ADAFACE_MIN_COMBO MIID_NEVER_SKIP MIID_COMPLIANCE_RETRY
 export MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=65536 MALLOC_TRIM_THRESHOLD_=131072
+# PyTorch teardown outlasts PM2's ~1.6 s kill window; a bare restart then fails
+# with "process already exists" and leaves the app errored (2026-10-20 18:14).
+# Stop, wait for the process to really exit, then start.
+pm2 stop sn54-miner >/dev/null 2>&1 || true
+for _ in $(seq 1 30); do
+  pgrep -f "neurons/miner.py" >/dev/null || break
+  sleep 1
+done
+pkill -9 -f "neurons/miner.py" 2>/dev/null || true
 pm2 restart sn54-miner --update-env
 pm2 save

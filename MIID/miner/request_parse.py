@@ -28,17 +28,29 @@ _ACCESSORY_PATTERNS = (
     ("headphones", (
         "headphone", "headset", "over-ear", "on-ear", "ear-cup", "ear cup",
     )),
-    ("baseball_cap", ("baseball cap", "sports cap")),
+    # brim_hat before baseball_cap: the validator's brim-hat detail ends with
+    # "(not baseball cap)", which matched baseball_cap first (108 requests
+    # mis-keyed through 2026-10-25).
     ("brim_hat", (
         "brim hat", "fedora", "wide-brim", "wide brim", "sun hat",
         "not baseball",
     )),
+    ("baseball_cap", ("baseball cap", "sports cap")),
     ("knit_winter_hat", ("knit hat", "beanie", "winter hat")),
     ("bandana", ("bandana",)),
     ("religious_head_covering", (
         "religious head covering", "head covering", "hijab", "turban",
         "kippah", "taqiyah", "kufi", "appropriate to subject",
     )),
+)
+
+_VALIDATOR_ACCESSORY_PHRASES = (
+    ("add brim hat", "brim_hat"),
+    ("add baseball cap", "baseball_cap"),
+    ("add knit or winter hat", "knit_winter_hat"),
+    ("add bandana", "bandana"),
+    ("add headphones", "headphones"),
+    ("add religious head covering", "religious_head_covering"),
 )
 
 _INDOOR_HINTS = (
@@ -95,6 +107,13 @@ def parse_variation_request(
 
     accessory_key: Optional[str] = None
     if accessory_allowed:
+        # The validator's ACCESSORY_TYPES description is an exact phrase; trust
+        # it before keyword search (details can name excluded accessories).
+        for phrase, key in _VALIDATOR_ACCESSORY_PHRASES:
+            if phrase in lower:
+                accessory_key = key
+                break
+    if accessory_allowed and accessory_key is None:
         for key, needles in _ACCESSORY_PATTERNS:
             if any(n in lower for n in needles):
                 accessory_key = key

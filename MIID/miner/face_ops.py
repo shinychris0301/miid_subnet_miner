@@ -49,6 +49,8 @@ QA_GHOST_MAX = float(os.environ.get("MIID_QA_GHOST_MAX", "0.18"))
 NO_EDIT_ADAFACE = float(os.environ.get("MIID_NO_EDIT_ADAFACE", "0.999"))
 # Normalized nose-vs-eye-mid offset; above this, RGB paste is forbidden.
 YAW_PASTE_MAX = float(os.environ.get("MIID_YAW_PASTE_MAX", "0.08"))
+SEED_GRAFT_MAX_DYAW = float(os.environ.get("MIID_SEED_GRAFT_MAX_DYAW", "0.12"))
+SEED_GRAFT_MAX_RESIDUAL = float(os.environ.get("MIID_SEED_GRAFT_MAX_RESIDUAL", "0.10"))
 ALIGN_SCALE_MIN = 0.90
 ALIGN_SCALE_MAX = 1.10
 ALIGN_MAX_EXPOSED_PX = 2  # never smear a replicated border band into the frame
@@ -56,7 +58,10 @@ ALIGN_MAX_EXPOSED_PX = 2  # never smear a replicated border band into the frame
 # Soft floors for edit_applied_score (intensity-scaled in callers).
 _EDIT_FLOORS = {
     "pose": {"light": 0.08, "medium": 0.14, "far": 0.22},
-    "expression": {"light": 0.06, "medium": 0.12, "far": 0.20},
+    # 2026-10-26: light/medium expression near-copies (edit 0.11-0.29) were
+    # graded -0.4/0 by the validator at identity >= 0.81; raised from
+    # 0.06/0.12/0.20. First-pass medians were 0.36 light, 0.25 medium, 0.55 far.
+    "expression": {"light": 0.10, "medium": 0.18, "far": 0.25},
     "lighting": {"light": 0.05, "medium": 0.10, "far": 0.18},
     # Raised 2026-08-20: validator graded background -0.8 at identity 0.89 —
     # a near-copy SCENE with the face intact. The background metric is mean
@@ -818,6 +823,64 @@ def paste_back_face(
     ).astype(np.float32)
 
     return _from_rgb_np(ed)
+
+
+def seed_detail_graft(
+    edited_img: Image.Image,
+    original_img: Image.Image,
+    *,
+    strength: float = 1.0,
+    sigma_k: float = 0.10,
+) -> Optional[Image.Image]:
+    """Graft the seed's fine face detail onto a generated background image, aligned.
+
+    The old paste above lowered identity because it pulled unaligned seed pixels
+    with the seed's own lighting. This warps the seed onto the generated landmarks
+    and takes only the detail above a blur scale, so the scene's light stays and
+    the inner-face mask has no tone step to show. Offline on 60 archived
+    backgrounds (2026-11-02): background_out ArcFace median 0.733 -> 0.844.
+
+    Returns None when the head is not in the seed's pose: a flat warp on a turned
+    head dropped pose_edit AdaFace from 0.69 to 0.47, so never use it for pose.
+    """
+    import cv2
+
+    edited = edited_img.convert("RGB")
+    det = detect_face(edited)
+    det_orig = detect_face(original_img)
+    if (
+        not det["ok"]
+        or not det_orig["ok"]
+        or det.get("landmarks5") is None
+        or det_orig.get("landmarks5") is None
+    ):
+        return None
+    lm = np.asarray(det["landmarks5"], dtype=np.float32)
+    lm_orig = np.asarray(det_orig["landmarks5"], dtype=np.float32)
+    if abs(_landmark_yaw(lm) - _landmark_yaw(lm_orig)) > SEED_GRAFT_MAX_DYAW:
+        return None
+    matrix, _ = cv2.estimateAffinePartial2D(lm_orig, lm, method=cv2.LMEDS)
+    if matrix is None:
+        return None
+    mapped = (matrix[:, :2] @ lm_orig.T).T + matrix[:, 2]
+    eye_d = max(float(np.linalg.norm(lm[1] - lm[0])), 1.0)
+    if float(np.linalg.norm(mapped - lm, axis=1).mean()) / eye_d > SEED_GRAFT_MAX_RESIDUAL:
+        return None
+
+    ed = _to_rgb_np(edited).astype(np.float32)
+    h, w = ed.shape[:2]
+    warped = cv2.warpAffine(
+        _to_rgb_np(original_img), matrix, (w, h),
+        flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE,
+    ).astype(np.float32)
+    face_h = max(float(det["bbox"][3] - det["bbox"][1]), 1.0)
+    sigma = max(1.0, face_h * float(sigma_k))
+    grafted = cv2.GaussianBlur(ed, (0, 0), sigma) + warped - cv2.GaussianBlur(warped, (0, 0), sigma)
+    alpha = inner_face_mask(
+        edited, det["bbox"], lm, feather_px=max(18, int(face_h * 0.12)),
+    )
+    alpha = np.clip(alpha * float(strength), 0.0, 1.0)[..., None]
+    return _from_rgb_np(ed * (1.0 - alpha) + grafted * alpha)
 
 
 # =============================================================================

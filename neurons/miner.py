@@ -168,7 +168,21 @@ IOTD_SEEDS_DIR = os.path.join(
 )
 
 # Local plaintext archive of validator originals + miner variations (pre-encrypt).
+# Off by default; set MIID_SAVE_DEBUG_IMAGES=1 to archive every request for review.
+SAVE_DEBUG_IMAGES = os.environ.get("MIID_SAVE_DEBUG_IMAGES", "0").strip() not in (
+    "0", "false", "False", "no", "NO", "",
+)
 IMAGE_SAVE_ROOT = Path(os.environ.get("MIID_IMAGE_SAVE_DIR", "/home/miner_image"))
+# 2026-10-25: optional scope for the archive. Comma list of variation types
+# (empty = all) and a cap on archived requests per process (0 = unlimited), so
+# a short review sample stops by itself without another restart.
+SAVE_DEBUG_TYPES = tuple(
+    t.strip().lower()
+    for t in os.environ.get("MIID_SAVE_DEBUG_TYPES", "").split(",")
+    if t.strip()
+)
+SAVE_DEBUG_LIMIT = int(os.environ.get("MIID_SAVE_DEBUG_LIMIT", "0") or 0)
+_SAVE_DEBUG_COUNT = 0
 _IMAGE_SAVE_COUNTER_FILE = IMAGE_SAVE_ROOT / ".save_counter"
 # Optional: save seed+failed variation pairs when gates reject (for AdaFace/geom QA).
 SAVE_REJECTED = os.environ.get("MIID_SAVE_REJECTED", "0").strip() not in (
@@ -295,6 +309,93 @@ COMBO_LAST_RESORT_MIN = float(os.environ.get("MIID_COMBO_LAST_RESORT_MIN", "0.50
 LAST_RESORT_FILL = os.environ.get("MIID_LAST_RESORT_FILL", "1").strip().lower() not in (
     "0", "false", "no", "",
 )
+
+
+# Per-validator response deadlines (2026-10-28). Matched against dashboard
+# challenge IDs since 10-21: Yuma (5GWzXSra) graded every answer returned
+# within 641 s of receipt and none from 643 s on, although its synapse says
+# timeout=1200 (17 of 199 Yuma rounds lost, 13 with no tunnel fault; 12 of
+# those had waited 173-641 s for the GPU). Rizzo (5GQqAhLK) graded answers up
+# to 872 s and lost two at 1089/1101 s. Cap the budget so the answer is back
+# before the validator stops listening. Format "hotkey_prefix:seconds,...";
+# set MIID_VALIDATOR_TIMEOUT_CAPS= (empty) to disable.
+def _parse_validator_caps(raw: str) -> Dict[str, float]:
+    caps: Dict[str, float] = {}
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if ":" not in part:
+            continue
+        key, val = part.split(":", 1)
+        try:
+            if key.strip() and float(val) > 0:
+                caps[key.strip()] = float(val)
+        except ValueError:
+            continue
+    return caps
+
+
+VALIDATOR_TIMEOUT_CAPS = _parse_validator_caps(
+    os.environ.get("MIID_VALIDATOR_TIMEOUT_CAPS", "5GWzXSra:590,5GQqAhLK:900")
+)
+# A request waiting for the GPU needs this much of its own budget for a full
+# first pass (6 images: median ~175 s, p90 ~300 s on 10-28) plus uploads. The
+# active request stops optional retries once any waiter would be left with
+# less (10-27 12:4x: GPU waits of 742-924 s turned three challenges into 0/6
+# answered after 1200 s). 0 disables the guard.
+WAITER_RESERVE_S = float(os.environ.get("MIID_WAITER_RESERVE_S", "330"))
+
+
+def _env_on(name: str, default: str) -> bool:
+    return os.environ.get(name, default).strip().lower() not in ("0", "false", "no", "")
+
+
+def _canary_arm(challenge_id, bit: int) -> int:
+    """Live A/B arm from the challenge-id hash (bit 0 far pose, bit 1 light pose,
+    bit 2 strict identity, bit 3 lighting ceiling, bit 4 voice whole-clip repair,
+    bit 5 background seed-detail graft, bit 6 seed-face reference on pose/expression)."""
+    h = hashlib.blake2b(str(challenge_id or "").encode(), digest_size=4).digest()
+    return (int.from_bytes(h, "big") >> bit) & 1
+
+
+# 2026-10-29 live A/B tests (owner-approved "go for" on the 10-29 review).
+# Strict identity: since 10-28, 74 % of lighting+pose and 82 % of pose+expression
+# finals ended below local 0.70; the dashboard marked 79-82 % of 0.60-0.70 images
+# identity-preserved vs 95-100 % above 0.75. Arm 1 aims the identity-first retry
+# at 0.76 for pose_edit and every combo, far combo tiers included.
+ID_STRICT_CANARY = _env_on("MIID_ID_STRICT_CANARY", "1")
+ID_STRICT_ALL = _env_on("MIID_ID_STRICT_ALL", "0")
+ID_STRICT_TARGET = float(os.environ.get("MIID_ID_STRICT_TARGET", "0.76"))
+# Lighting ceiling: single lighting_edit graded 0.50 (identity 0.931) vs the KAV
+# top-10's 0.75 (identity 0.883) over 24 h. Arm 1 makes the CV relight PASS only
+# at identity <= 0.88 instead of 0.94, so the light change is clearly visible.
+LIGHT_CEIL_CANARY = _env_on("MIID_LIGHT_CEIL_CANARY", "1")
+LIGHT_CEIL_ALL = _env_on("MIID_LIGHT_CEIL_ALL", "0")
+LIGHTING_CV_TARGET_MAX_CANARY = float(os.environ.get("MIID_LIGHTING_CV_TARGET_MAX_CANARY", "0.88"))
+# Voice: budget every clip against its request deadline (all requests), and
+# arm 1 asks the worker to repair the joined clip (MIID/miner/voice_worker.py).
+VOICE_DEADLINE = _env_on("MIID_VOICE_DEADLINE", "1")
+VOICE_TAIL_S = float(os.environ.get("MIID_VOICE_TAIL_S", "45"))
+VOICE_FULLFIX_CANARY = _env_on("MIID_VOICE_FULLFIX_CANARY", "1")
+VOICE_FULLFIX_ALL = _env_on("MIID_VOICE_FULLFIX_ALL", "0")
+# 2026-11-02 live A/B test (owner-approved). KAV pays only the global top 50 and
+# grades tie, so identity decides the cut (line ~0.83 at the 11-02 snapshot) while
+# our background_out median was 0.73. Arm 1 grafts aligned seed face detail onto
+# backgrounds below the target, keeping the best version at or under the cap (grade
+# drops at identity >= 0.95) and the generated image when none improves on it.
+SEED_GRAFT_CANARY = _env_on("MIID_SEED_GRAFT_CANARY", "1")
+SEED_GRAFT_ALL = _env_on("MIID_SEED_GRAFT_ALL", "0")
+SEED_GRAFT_TARGET = float(os.environ.get("MIID_SEED_GRAFT_TARGET", "0.85"))
+SEED_GRAFT_CAP = float(os.environ.get("MIID_SEED_GRAFT_CAP", "0.92"))
+SEED_GRAFT_MIN_REMAINING_S = float(os.environ.get("MIID_SEED_GRAFT_MIN_REMAINING_S", "150"))
+SEED_GRAFT_VARIANTS = ((1.0, 0.10), (1.0, 0.20), (0.8, 0.05))  # (strength, blur / face height)
+
+
+def _validator_timeout_cap(hotkey) -> Optional[float]:
+    hk = str(hotkey or "")
+    for prefix, cap in VALIDATOR_TIMEOUT_CAPS.items():
+        if hk.startswith(prefix):
+            return cap
+    return None
 # Reward package 2026-09-07: prefer paid band 0.72–0.78 + edit>=0.08 over borderline 0.60–0.68.
 # Never lower the absolute floor; this only ranks/aims retries.
 # 2026-09-15 idrank: the validator pays per round only the TOP 50 miners by
@@ -370,7 +471,7 @@ def _accessory_passes(var_type, score, confirmed=False):
 # rather than an identity penalty. The scoring ridge is narrow: fail the floor
 # below ~0.60, get penalised for not editing above ~0.78, score full marks near
 # 0.74. The previous 0.88 ceiling admitted both -0.8 cases.
-ADAFACE_MAX = 0.92  # idceil 20261005 (was 0.86): field val flat to ~0.90-0.95
+ADAFACE_MAX = 0.95  # p5c1 20261020 (was 0.92): top miners val 1.0 on lighting/LE+LP at ada 0.91-0.95
 # Pose+expression compounds identity drift; its requested acceptance band has
 # a slightly tighter upper edge than the other combined edits.
 ADAFACE_MIN_POSE_EXPR = 0.64
@@ -452,19 +553,38 @@ def _pe_medium_reference_retry(var_type, raw_intensity, ev, retry_no):
 # Floor stays ADAFACE_ABSOLUTE_MIN 0.60 — never submit below.
 ADAFACE_HARD_MIN_BG = 0.60
 ADAFACE_HARD_MAX_BG = 0.94  # crash 20260907: clear-scene BG ada 0.90-0.93 was BgTooSimilarSkip empty
+# p5c1 20261020: top miners val 1.0 on background_in at ada 0.91-0.95 (background_out
+# stays at 0.94: tops score val 0 there at 0.92-0.95).
+ADAFACE_HARD_MAX_BG_IN = 0.96
 ADAFACE_TARGET_MIN_BG = 0.80  # idceil 20261005 (was 0.72)
 ADAFACE_TARGET_MAX_BG = 0.93  # idceil 20261005 (was 0.86)
 # Indoor scene edits may preserve high identity; scene/accessory/QA still gate.
-ADAFACE_TARGET_MAX_BG_IN = 0.93  # idceil 20261005 (was 0.87)
+ADAFACE_TARGET_MAX_BG_IN = 0.95  # p5c1 20261020 (was 0.93)
 # Outdoor scene swaps also keep the face; avoid retrying a scene-valid .84 face.
 ADAFACE_TARGET_MAX_BG_OUT = 0.93  # idceil 20261005 (was 0.87)
 # Lighting near-copies share the same FAIL_EDIT ridge as BG (ada>~0.78 with
 # invisible illumination change). Block SUBMIT_BEST the same way.
-ADAFACE_TARGET_MAX_LE = 0.92  # idceil 20261005 (was 0.86)
+ADAFACE_TARGET_MAX_LE = 0.95  # p5c1 20261020 (was 0.92)
+# 2026-10-24 tiered CV lighting: validator lighting grades with remote identity
+# >= ~0.95 were -0.4/+0.2 for us and for top miners; +1.0 sat at 0.72-0.94.
+# A single lighting_edit rendered by cv_relight_tiered must land at or below
+# this before PASS; above it the retry raises CV amplitude (never diffusion).
+LIGHTING_CV_TARGET_MAX = float(os.environ.get("MIID_LIGHTING_CV_TARGET_MAX", "0.94"))
+LIGHTING_CV_SCALE_MAX = 1.98  # strength_scale 1.98 -> CV amplitude 2.2 (cap)
+# 2026-10-26 identity target. The Phase 5 face UAV passes identity at ArcFace
+# (InsightFace) >= 0.70; on 131 archived submissions ArcFace ~= 1.005*AdaFace
+# - 0.011 (corr 0.90-0.95), so local AdaFace 0.71 is the proxy. A first pass
+# that PASSES every gate but lands below it gets one identity-first retry at
+# the requested tier (light/medium only: the validator relaxes the threshold
+# for the max bin). The 0.60 floor and every gate are unchanged; the first pass
+# stays in the candidate pool and still wins if the retry is worse.
+ID_SOFT_TARGET = float(os.environ.get("MIID_ID_SOFT_TARGET", "0.71"))
+ID_SOFT_MIN_REMAINING_S = float(os.environ.get("MIID_ID_SOFT_MIN_REMAINING_S", "480"))
+ID_SOFT_ENABLED = os.environ.get("MIID_ID_SOFT_RETRY", "1").strip().lower() not in ("0", "false", "no")
 # Reward 20260907: HighAda submit ceilings WITH strong edit (avoid empty→mid-band).
 LE_WEAK_EDIT_ADA = float(os.environ.get("MIID_LE_WEAK_EDIT_ADA", "0.78"))  # fix1006
 LE_WEAK_EDIT_MIN = float(os.environ.get("MIID_LE_WEAK_EDIT_MIN", "0.25"))  # fix1006
-ADAFACE_HIGHADA_MAX_LE = 0.93  # idceil 20261005 (was 0.88); LeHighAdaSubmit ceiling when edit>=SUBMIT_MIN
+ADAFACE_HIGHADA_MAX_LE = 0.95  # p5c1 20261020 (was 0.93); LeHighAdaSubmit ceiling when edit>=SUBMIT_MIN
 ADAFACE_HIGHADA_MAX_BG = ADAFACE_HARD_MAX_BG  # already 0.94; BgHighAda with clear scene
 # Memory + live 18:36 ET: SUBMIT_BEST edit_applied ~0.02–0.05 (even 0.0132 after
 # NO_EDIT_APPLIED) = validator FAIL_EDIT. Prefer empty slot over near-zero upload.
@@ -597,6 +717,95 @@ def _le_both_component_edits_visible(component_edits: dict) -> bool:
         if "expression" in name:
             saw_expression = True
     return saw_lighting and saw_expression
+
+
+def _pure_cv_lighting_visible(var_type, intensity, edit_score, edit_method, lighting_proof=None) -> bool:
+    """Accept original light CV or independently measured directional medium CV.
+
+    Identity, face detection, required QA and original intensity floors remain
+    separate guards. Medium needs a measured spatial change without new clipping.
+    """
+    if str(var_type).strip().lower() not in {"lighting_edit", "lighting"}:
+        return False
+    tier = str(intensity).strip().lower()
+    method = str(edit_method).strip().lower()
+    light = tier == "light" and method == "cv_relight"
+    medium = tier == "medium" and method == "cv_relight_medium_directional"
+    if not (light or medium):
+        return False
+    try:
+        edit = float(edit_score)
+        floor = float(edit_applied_floor(var_type, intensity))
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if not (math.isfinite(edit) and math.isfinite(floor) and floor > 0 and edit >= floor):
+        return False
+    return light or _medium_lighting_proof_ok(lighting_proof)
+
+
+def _tiered_lighting_visible(var_type, intensity, edit_score, lighting_proof=None) -> bool:
+    """cv_relight_tiered: tier edit floor plus measured directional light field.
+
+    Deliberately not part of _pure_cv_lighting_visible, so the normal lighting
+    near-copy ceilings still apply to these candidates at submit time.
+    """
+    if str(var_type).strip().lower() not in {"lighting_edit", "lighting"}:
+        return False
+    tier = str(intensity).strip().lower()
+    try:
+        edit = float(edit_score)
+        floor = float(edit_applied_floor(var_type, tier))
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if not (math.isfinite(edit) and math.isfinite(floor) and floor > 0 and edit >= floor):
+        return False
+    return bool(_tiered_lighting_proof_ok(lighting_proof or {}, tier))
+
+
+def _lighting_tiered_cv_retry(var_type) -> bool:
+    return bool(LIGHTING_TIERED) and str(var_type).strip().lower() in {"lighting_edit", "lighting"}
+
+
+def _id_soft_strict_type(var_type) -> bool:
+    vt = str(var_type).strip().lower()
+    return "+" in vt or vt in ("pose_edit", "pose")
+
+
+def _id_soft_target_for(var_type, strict: bool = False) -> float:
+    return ID_STRICT_TARGET if (strict and _id_soft_strict_type(var_type)) else ID_SOFT_TARGET
+
+
+def _id_soft_retry_wanted(var_type, raw_intensity, score, remaining_s, strict: bool = False) -> bool:
+    """PASS below the validator identity target: worth one identity-first retry?
+
+    strict (2026-10-29 A/B arm): pose_edit and combos aim at ID_STRICT_TARGET and
+    far combo tiers are retried too (single far pose stays excluded).
+    """
+    if not ID_SOFT_ENABLED:
+        return False
+    vt = str(var_type).strip().lower()
+    strict_type = bool(strict) and _id_soft_strict_type(vt)
+    if "screen" in vt or is_pure_background(vt) or vt in ("lighting_edit", "lighting"):
+        return False
+    # Single expression: identity is already 0.80 median and the validator
+    # grades near-copies -0.4 at identity >= 0.81; a "milder" retry hurts.
+    if vt in ("expression_edit", "expression"):
+        return False
+    if not (is_face_changing_type(vt) or "+" in vt):
+        return False
+    tiers = [t.strip().lower() for t in str(raw_intensity).split("+") if t.strip()]
+    if any(t == "far" for t in tiers) and not (strict_type and "+" in vt):
+        return False
+    try:
+        s = float(score)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    target = ID_STRICT_TARGET if strict_type else ID_SOFT_TARGET
+    return (
+        math.isfinite(s)
+        and ADAFACE_ABSOLUTE_MIN <= s < target
+        and float(remaining_s) >= ID_SOFT_MIN_REMAINING_S
+    )
 
 
 def _lighting_expression_one_tier_first_retry(
@@ -768,6 +977,18 @@ def _save_debug_images(base_image: Image.Image, variations: List[Dict[str, Any]]
     """
     from MIID.miner.face_ops import side_by_side
 
+    global _SAVE_DEBUG_COUNT
+    if SAVE_DEBUG_TYPES:
+        variations = [
+            v for v in variations
+            if str(v.get("variation_type", "")).strip().lower() in SAVE_DEBUG_TYPES
+        ]
+        if not variations:
+            return -1
+    if SAVE_DEBUG_LIMIT and _SAVE_DEBUG_COUNT >= SAVE_DEBUG_LIMIT:
+        return -1
+    _SAVE_DEBUG_COUNT += 1
+
     IMAGE_SAVE_ROOT.mkdir(parents=True, exist_ok=True)
     n = _next_image_save_number()
 
@@ -797,9 +1018,115 @@ def _save_debug_images(base_image: Image.Image, variations: List[Dict[str, Any]]
         else:
             with open(changed_path, "wb") as f:
                 f.write(var["image_bytes"])
+        try:
+            meta = {
+                k: v for k, v in var.items()
+                if isinstance(v, (str, int, float, bool)) or v is None
+            }
+            (IMAGE_SAVE_ROOT / f"changed_{n}_{i}_{safe_type}.json").write_text(
+                json.dumps(meta, indent=1, default=str)
+            )
+        except Exception:
+            pass
         bt.logging.info(f"Saved changed image: {changed_path}")
 
     return n
+
+
+# Passive Liveness v3 self-check for synthetic screen replays (Phase 5 C1). The
+# miner API rate-limits per hotkey (docs say 5 min; the server reported 60 s on
+# 2026-10-20), shared by /is_live and /is_ai, so this samples at most one
+# submitted replay per window and only logs the verdict for tuning; it never
+# blocks or changes a submission.
+PL_MIN_INTERVAL_S = float(os.environ.get("MIID_PL_MIN_INTERVAL_S", "65"))
+PL_SELF_CHECK = os.environ.get("MIID_PL_SELF_CHECK", "1").strip() not in (
+    "0", "false", "False", "no", "NO", "",
+)
+PL_API_BASE = os.environ.get("MIID_PL_API", "http://98.90.28.118:5001").rstrip("/")
+_PL_LAST_CALL = [0.0]
+_PL_LOCK = threading.Lock()
+
+
+def _pl_self_check(wallet, image: Image.Image, meta: Optional[Dict[str, Any]], vt: str) -> None:
+    """POST the face-centred crop (what the grader evaluates) to /is_live and log it."""
+    with _PL_LOCK:
+        if time.time() - _PL_LAST_CALL[0] < PL_MIN_INTERVAL_S:
+            return
+        _PL_LAST_CALL[0] = time.time()
+    try:
+        import requests
+        from MIID.miner.face_ops import detect_face
+
+        crop = image.convert("RGB")
+        det = detect_face(crop)
+        if det.get("ok"):
+            x1, y1, x2, y2 = [float(v) for v in det["bbox"]]
+            half = max(x2 - x1, y2 - y1) * 1.6 / 2
+            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+            crop = crop.crop((max(0, int(cx - half)), max(0, int(cy - half)),
+                              min(crop.width, int(cx + half)), min(crop.height, int(cy + half))))
+        buf = io.BytesIO()
+        crop.save(buf, format="PNG")
+        ts = datetime.now()
+        msg = f"<Bytes>On {ts} {ts.astimezone().tzname()} API Request</Bytes>"
+        sig = wallet.hotkey.sign(data=msg).hex()
+        signature = f"{msg}\n\tSigned by: {wallet.hotkey.ss58_address}\n\tSignature: {sig}"
+        r = requests.post(
+            f"{PL_API_BASE}/is_live",
+            json={"image": base64.b64encode(buf.getvalue()).decode(), "signature": signature},
+            timeout=30,
+        )
+        body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        bt.logging.info(
+            f"Phase4ScreenPL | type={vt} http={r.status_code} "
+            f"is_screen_replay={body.get('is_screen_replay')} "
+            f"confidence={body.get('overall_confidence')} "
+            f"device={(meta or {}).get('device')} cues={(meta or {}).get('cues')} "
+            f"(PL v3 on face crop; False = replay breaks PL)"
+        )
+    except Exception as e:
+        bt.logging.warning(f"Phase4ScreenPL | self-check failed: {type(e).__name__}: {e}")
+
+
+# 2026-10-26: Phase 5 C1 counts a face variation only if BitMind classes it as
+# not AI-generated. The miner API's /is_ai shares the per-hotkey rate window
+# with /is_live, so requests alternate: even -> screen replay on /is_live, odd
+# -> one submitted face variation (type rotates) on /is_ai. Logged only.
+AI_SELF_CHECK = os.environ.get("MIID_AI_SELF_CHECK", "1").strip() not in (
+    "0", "false", "False", "no", "NO", "",
+)
+_SELF_CHECK_SEQ = [0]
+
+
+def _ai_self_check(wallet, image: Image.Image, vt: str, intensity: str, method: str) -> None:
+    """POST a submitted face variation to /is_ai (BitMind) and log the verdict."""
+    with _PL_LOCK:
+        if time.time() - _PL_LAST_CALL[0] < PL_MIN_INTERVAL_S:
+            return
+        _PL_LAST_CALL[0] = time.time()
+    try:
+        import requests
+
+        buf = io.BytesIO()
+        image.convert("RGB").save(buf, format="PNG")
+        ts = datetime.now()
+        msg = f"<Bytes>On {ts} {ts.astimezone().tzname()} API Request</Bytes>"
+        sig = wallet.hotkey.sign(data=msg).hex()
+        signature = f"{msg}\n\tSigned by: {wallet.hotkey.ss58_address}\n\tSignature: {sig}"
+        r = requests.post(
+            f"{PL_API_BASE}/is_ai",
+            json={"image": base64.b64encode(buf.getvalue()).decode(), "signature": signature},
+            timeout=30,
+        )
+        body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        bt.logging.info(
+            f"Phase4FaceAI | type={vt} intensity={intensity} method={method} "
+            f"http={r.status_code} is_ai={body.get('is_ai')} "
+            f"confidence={body.get('overall_confidence')} "
+            "(BitMind; False = counts as not AI)"
+        )
+    except Exception as e:
+        bt.logging.warning(f"Phase4FaceAI | self-check failed: {type(e).__name__}: {e}")
 
 
 def _decision_label(gate: str) -> str:
@@ -980,7 +1307,9 @@ def _free_gpu_memory(stage: str = "") -> None:
 # Phase 4 imports (optional — miner still registers without these)
 try:
     from MIID.miner.image_generator import (
+        calculate_image_hash,
         decode_base_image,
+        encode_image_to_bytes,
         generate_one_variation,
         score_face_variation,
         score_variation_geometry,
@@ -999,6 +1328,10 @@ try:
         has_expression,
         is_pure_background,
         get_selected_model_info,
+        _medium_lighting_metrics,
+        _medium_lighting_proof_ok,
+        _tiered_lighting_proof_ok,
+        LIGHTING_TIERED,
     )
     from MIID.miner.face_ops import (
         EDIT_APPLIED_GATE,
@@ -1011,6 +1344,7 @@ try:
         near_duplicate,
         qa_halo_ghost,
         qa_passes,
+        seed_detail_graft,
         side_by_side,
         accessory_present_score,
     )
@@ -1121,18 +1455,23 @@ class Miner(BaseMinerNeuron):
         self._gpu_lock = threading.Lock()
         self._gpu_waiters_lock = threading.Lock()
         self._gpu_waiters = 0
+        # Absolute wall-clock deadline of every request waiting for the GPU.
+        self._gpu_waiter_deadlines: Dict[int, float] = {}
 
         self.output_path = os.path.join(self.config.logging.logging_dir, "mining_results")
         os.makedirs(self.output_path, exist_ok=True)
         bt.logging.info(f"Mining results will be saved to: {self.output_path}")
-        try:
-            IMAGE_SAVE_ROOT.mkdir(parents=True, exist_ok=True)
-            bt.logging.info(
-                f"Plaintext originals/variations will be archived to: {IMAGE_SAVE_ROOT} "
-                f"(original_N.png / changed_N_i_type.png)"
-            )
-        except Exception as e:
-            bt.logging.warning(f"Could not create image archive dir {IMAGE_SAVE_ROOT}: {e}")
+        if SAVE_DEBUG_IMAGES:
+            try:
+                IMAGE_SAVE_ROOT.mkdir(parents=True, exist_ok=True)
+                bt.logging.info(
+                    f"Plaintext originals/variations will be archived to: {IMAGE_SAVE_ROOT} "
+                    f"(original_N.png / changed_N_i_type.png)"
+                )
+            except Exception as e:
+                bt.logging.warning(f"Could not create image archive dir {IMAGE_SAVE_ROOT}: {e}")
+        else:
+            bt.logging.info("Plaintext image archive disabled (MIID_SAVE_DEBUG_IMAGES=0)")
 
         self.axon.verify_fns[IdentitySynapse.__name__] = self._verify_validator_request
 
@@ -1245,6 +1584,13 @@ class Miner(BaseMinerNeuron):
         with self._gpu_waiters_lock:
             return self._gpu_waiters
 
+    def _gpu_waiter_slack(self) -> Optional[float]:
+        """Seconds left in the tightest waiting request's budget (None if none wait)."""
+        with self._gpu_waiters_lock:
+            if not self._gpu_waiter_deadlines:
+                return None
+            return min(self._gpu_waiter_deadlines.values()) - time.time()
+
     async def forward(self, synapse: IdentitySynapse) -> IdentitySynapse:
         """
         Process image variation and/or voice clone requests.
@@ -1280,9 +1626,17 @@ class Miner(BaseMinerNeuron):
         except Exception:
             pass
         queue_wait = start_time - sent_at
+        cap_note = ""
+        try:
+            v_cap = _validator_timeout_cap(getattr(synapse.dendrite, "hotkey", None))
+            if v_cap is not None and v_cap < float(timeout):
+                cap_note = f" (validator cap {v_cap:.0f}s, synapse {float(timeout):.0f}s)"
+                timeout = v_cap
+        except Exception:
+            pass
         bt.logging.info(
             f"Starting run {run_id}, timeout={timeout:.1f}s "
-            f"queue_wait={queue_wait:.1f}s"
+            f"queue_wait={queue_wait:.1f}s{cap_note}"
         )
 
         synapse.s3_submissions = []
@@ -1299,11 +1653,24 @@ class Miner(BaseMinerNeuron):
         # parallel with the (GPU) image path instead of after it; the result
         # is collected below with a deadline that leaves the image budget intact.
         voice_future = None
+        # 2026-10-29: the clip must be back VOICE_TAIL_S before this request's
+        # (validator-capped) deadline, leaving time for encrypt + S3 + reply.
+        voice_deadline = (sent_at + float(timeout) - VOICE_TAIL_S) if VOICE_DEADLINE else None
+        voice_fix = False
+        if synapse.voice_request is not None:
+            voice_fix = bool(VOICE_FULLFIX_ALL or (
+                VOICE_FULLFIX_CANARY
+                and _canary_arm(getattr(synapse.voice_request, "challenge_id", None), 4) == 1
+            ))
+
+        def _voice_job():
+            return self.process_voice_request(
+                synapse, deadline_ts=voice_deadline, fullfix=voice_fix
+            )
+
         if synapse.voice_request is not None and VOICE_AVAILABLE:
             try:
-                voice_future = asyncio.get_running_loop().run_in_executor(
-                    None, self.process_voice_request, synapse
-                )
+                voice_future = asyncio.get_running_loop().run_in_executor(None, _voice_job)
             except Exception as e:
                 bt.logging.warning(f"Voice: could not start early: {e}")
                 voice_future = None
@@ -1342,14 +1709,17 @@ class Miner(BaseMinerNeuron):
                     # kept spending its full retry budget while the next validator timed
                     # out before ever reaching generation.
                     waiter_state = {"counted": True}
+                    waiter_key = id(waiter_state)
                     with self._gpu_waiters_lock:
                         self._gpu_waiters += 1
+                        self._gpu_waiter_deadlines[waiter_key] = sent_at + float(timeout)
 
                     def _clear_waiter():
                         with self._gpu_waiters_lock:
                             if waiter_state["counted"]:
                                 waiter_state["counted"] = False
                                 self._gpu_waiters -= 1
+                                self._gpu_waiter_deadlines.pop(waiter_key, None)
 
                     def _locked_process():
                         try:
@@ -1372,7 +1742,9 @@ class Miner(BaseMinerNeuron):
                                     "after GPU wait (<120s)"
                                 )
                                 return []
-                            return self.process_image_request(synapse, sent_at=sent_at)
+                            return self.process_image_request(
+                                synapse, sent_at=sent_at, timeout_s=float(timeout)
+                            )
                         finally:
                             self._gpu_lock.release()
 
@@ -1414,9 +1786,7 @@ class Miner(BaseMinerNeuron):
                 else:
                     loop = asyncio.get_running_loop()
                     if voice_future is None:
-                        voice_future = loop.run_in_executor(
-                            None, self.process_voice_request, synapse
-                        )
+                        voice_future = loop.run_in_executor(None, _voice_job)
                     _voice_left = max(5.0, float(timeout) - (time.time() - sent_at) - 25.0)
                     try:
                         voice_subs = await asyncio.wait_for(
@@ -1541,7 +1911,10 @@ class Miner(BaseMinerNeuron):
         return b"ftyp" in head or head.startswith(b"\x1a\x45\xdf\xa3")
 
     def process_image_request(
-        self, synapse: IdentitySynapse, sent_at: Optional[float] = None
+        self,
+        synapse: IdentitySynapse,
+        sent_at: Optional[float] = None,
+        timeout_s: Optional[float] = None,
     ) -> List[S3Submission]:
         """
         Process an image variation request end-to-end.
@@ -1568,6 +1941,9 @@ class Miner(BaseMinerNeuron):
             getattr(synapse, "timeout", None)
             or os.environ.get("MIID_REQUEST_TIMEOUT", "120")
         )
+        # forward() passes the per-validator capped budget (VALIDATOR_TIMEOUT_CAPS).
+        if timeout_s:
+            request_timeout = min(request_timeout, float(timeout_s))
         # Zero the budget at the validator's send time (dendrite nonce), not at
         # local processing start — any queue wait has already been spent.
         request_started = time.monotonic()
@@ -1583,6 +1959,8 @@ class Miner(BaseMinerNeuron):
         # exception path returned [] and discarded uploads that had already
         # succeeded, turning one bad item into an incomplete whole request.
         s3_submissions: List[S3Submission] = []
+        # 2026-10-29 A/B arms, set once the challenge id is known (Phase4Canary).
+        canary = {"id_strict": False, "light_ceiling": LIGHTING_CV_TARGET_MAX, "seed_graft": False}
 
         def _remaining_s() -> float:
             return (request_started + request_timeout) - time.monotonic()
@@ -1669,6 +2047,7 @@ class Miner(BaseMinerNeuron):
             component_edits: Optional[Dict[str, Dict[str, float]]] = None,
             scene_metrics: Optional[Dict[str, float]] = None,
             accessory_confirmed: bool = False,
+            lighting_proof: Optional[dict] = None,
         ):
             """Identity + edit-applied, with structural/accessory safety checks.
 
@@ -1677,17 +2056,49 @@ class Miner(BaseMinerNeuron):
             """
             ada_ok = score is not None and score >= min_sim
 
+            # Synthetic screen replay: the screen SHOWS the seed photo, so identity
+            # near 1.0 is expected (the validator asks for "high similarity"). The
+            # edit is the device + cues drawn by the composer, not a face change,
+            # so the too-similar / edit-strength gates do not apply.
+            _vtl = str(var_type).lower()
+            visible_cv_lighting = _pure_cv_lighting_visible(
+                var_type, intensity, edit_score, edit_method, lighting_proof,
+            ) and score is not None and math.isfinite(float(score))
+            if "screen" in _vtl and "+" not in _vtl:
+                if not ada_ok:
+                    return False, "REJECT_ADAFACE"
+                if not geom.get("detector_ok"):
+                    return False, "REJECT_NO_FACE"
+                return True, "PASS"
+
             # A hard identity miss wins over edit/accessory failures because
             # strengthening an already-drifted face moves it in the wrong direction.
             if is_pure_background(var_type) and score is not None:
                 score_f = float(score)
                 if score_f < ADAFACE_HARD_MIN_BG:
                     return False, "REJECT_ADAFACE"
-                if score_f >= ADAFACE_HARD_MAX_BG:
+                _bg_hard_max = (
+                    ADAFACE_HARD_MAX_BG_IN
+                    if str(var_type).strip().lower() == "background_in"
+                    else ADAFACE_HARD_MAX_BG
+                )
+                if score_f >= _bg_hard_max:
                     return False, "REJECT_TOO_SIMILAR"
 
             if not ada_ok:
                 return False, "REJECT_ADAFACE"
+
+            if (str(edit_method) == "cv_relight_medium_directional"
+                    and not visible_cv_lighting):
+                return False, "NO_EDIT_APPLIED"
+
+            if str(edit_method) == "cv_relight_tiered":
+                if not _tiered_lighting_visible(
+                    var_type, intensity, edit_score, lighting_proof,
+                ):
+                    return False, "NO_EDIT_APPLIED"
+                if float(score) > canary["light_ceiling"]:
+                    return False, "RETRY_LE_TARGET_HIGH"
 
             if accessory_required and accessory_score is not None:
                 if not _accessory_passes(var_type, accessory_score, accessory_confirmed):
@@ -1729,6 +2140,7 @@ class Miner(BaseMinerNeuron):
                 "lighting" in str(var_type).lower()
                 and score is not None
                 and float(score) > ADAFACE_TARGET_MAX_LE
+                and not visible_cv_lighting
             ):
                 return False, "RETRY_LE_TARGET_HIGH"
             # fix1006: lighting+expression at high identity with a weak edit was
@@ -1750,7 +2162,11 @@ class Miner(BaseMinerNeuron):
             # ones: a background_edit scoring 0.91 identity graded -0.8 because the
             # scene had barely moved.
             if is_pure_background(var_type):
-                _ada_ceiling = ADAFACE_HARD_MAX_BG
+                _ada_ceiling = (
+                    ADAFACE_HARD_MAX_BG_IN
+                    if str(var_type).strip().lower() == "background_in"
+                    else ADAFACE_HARD_MAX_BG
+                )
             elif is_pose_expression_combo(var_type):
                 _ada_ceiling = ADAFACE_MAX_POSE_EXPR
             else:
@@ -1759,6 +2175,7 @@ class Miner(BaseMinerNeuron):
                 score is not None
                 and float(score) >= _ada_ceiling
                 and str(var_type)
+                and not visible_cv_lighting
             ):
                 return False, "REJECT_TOO_SIMILAR"
             if (
@@ -1879,6 +2296,19 @@ class Miner(BaseMinerNeuron):
             # identity/no-edit failures this request is correcting.
             min_sim = 0.60
             min_sim_combo = 0.62
+            # 2026-10-26: alternate the rate-limited miner-API self-checks per
+            # request (see _ai_self_check); the probed face type rotates.
+            _SELF_CHECK_SEQ[0] += 1
+            _face_types = [
+                str(getattr(r, "type", "") or "") for r in requests
+                if "screen" not in str(getattr(r, "type", "") or "").lower()
+            ]
+            self_check_kind = (
+                "ai" if (AI_SELF_CHECK and _face_types and _SELF_CHECK_SEQ[0] % 2 == 1)
+                else "pl"
+            )
+            ai_target_vt = _face_types[(_SELF_CHECK_SEQ[0] // 2) % len(_face_types)] if _face_types else ""
+            ai_checked = [False]
             bt.logging.info(
                 "Phase 4: generate (priority-first, first-pass-all=True) "
                 f"{len(requests)} request(s) with {model_info['key']} "
@@ -1890,6 +2320,19 @@ class Miner(BaseMinerNeuron):
 
             target_round = image_request.target_drand_round
             challenge_id = image_request.challenge_id or "sandbox_test"
+            canary["id_strict"] = bool(
+                ID_STRICT_ALL or (ID_STRICT_CANARY and _canary_arm(challenge_id, 2) == 1)
+            )
+            if LIGHT_CEIL_ALL or (LIGHT_CEIL_CANARY and _canary_arm(challenge_id, 3) == 1):
+                canary["light_ceiling"] = min(LIGHTING_CV_TARGET_MAX, LIGHTING_CV_TARGET_MAX_CANARY)
+            canary["seed_graft"] = bool(
+                SEED_GRAFT_ALL or (SEED_GRAFT_CANARY and _canary_arm(challenge_id, 5) == 1)
+            )
+            bt.logging.info(
+                f"Phase4Canary | challenge={challenge_id} id_strict={int(canary['id_strict'])} "
+                f"light_ceiling={canary['light_ceiling']:.2f} seed_graft={int(canary['seed_graft'])} "
+                f"face_ref_arm={_canary_arm(challenge_id, 6)}"
+            )
             try:
                 clear_bg_plates(challenge_id)
             except Exception:
@@ -1967,13 +2410,52 @@ class Miner(BaseMinerNeuron):
                 return max(120.0, _est_cost(vt) + submit_margin,
                            observed_attempt_seconds * 1.10 + submit_margin)
 
+            def _seed_graft(cand, vt, score):
+                """Swap in the best seed-detail graft; every gate in _eval then judges it."""
+                if (
+                    not canary["seed_graft"]
+                    or not is_pure_background(vt)
+                    or score is None
+                    or float(score) >= SEED_GRAFT_TARGET
+                    or _remaining_s() < SEED_GRAFT_MIN_REMAINING_S
+                ):
+                    return score
+                best_img, best_score, best_variant = None, float(score), None
+                try:
+                    for variant in SEED_GRAFT_VARIANTS:
+                        img = seed_detail_graft(
+                            cand["image"], base_image,
+                            strength=variant[0], sigma_k=variant[1],
+                        )
+                        if img is None:
+                            break
+                        grafted = score_face_variation({"image": img}, base_image)
+                        if grafted is not None and best_score < float(grafted) <= SEED_GRAFT_CAP:
+                            best_img, best_score, best_variant = img, float(grafted), variant
+                        if best_score >= SEED_GRAFT_TARGET:
+                            break
+                except Exception as e:
+                    bt.logging.warning(f"Phase4SeedGraft failed type={vt}: {e}")
+                    return score
+                bt.logging.info(
+                    f"Phase4SeedGraft | type={vt} before={float(score):.4f} "
+                    f"after={best_score:.4f} variant={best_variant}"
+                )
+                if best_img is None:
+                    return score
+                cand["image"] = best_img
+                cand["image_bytes"] = encode_image_to_bytes(best_img)
+                cand["image_hash"] = calculate_image_hash(cand["image_bytes"])
+                cand["edit_method"] = f"{cand.get('edit_method') or ''}+seedgraft"
+                return best_score
+
             def _eval(cand, vt, raw_i, resolved_i, scale, attempt_i, branch_name, type_min, best_so_far=None, parsed=None):
                 if cand["image"].size != base_image.size:
                     bt.logging.warning(
                         f"Phase 4: canvas size differs {vt} "
                         f"out_wh={cand['image'].size} seed_wh={base_image.size}"
                     )
-                score = score_face_variation(cand, base_image)
+                score = _seed_graft(cand, vt, score_face_variation(cand, base_image))
                 geom = score_variation_geometry(cand, base_image)
                 inten = str(
                     cand.get("resolved_intensity") or cand.get("intensity") or resolved_i
@@ -1988,6 +2470,21 @@ class Miner(BaseMinerNeuron):
                 except Exception as e:
                     bt.logging.debug(f"edit_applied_score failed: {e}")
                     edit_score = 1.0 if not EDIT_APPLIED_GATE else 0.0
+
+                lighting_proof = None
+                if str(cand.get("edit_method") or "") in (
+                    "cv_relight_medium_directional", "cv_relight_tiered",
+                ):
+                    lighting_proof = _medium_lighting_metrics(base_image, cand["image"])
+                    bt.logging.info(
+                        "Phase4LightingProof | " + json.dumps({
+                            "challenge_id": str(challenge_id),
+                            "variation_type": str(vt),
+                            "requested_intensity": requested_intensity,
+                            "image_hash": str(cand.get("image_hash") or ""),
+                            "metrics": lighting_proof,
+                        }, separators=(",", ":"), sort_keys=True)
+                    )
 
                 # A combined edit is only valid when BOTH requested attributes
                 # clear their own visibility floors.  Passing the whole combo to
@@ -2149,6 +2646,7 @@ class Miner(BaseMinerNeuron):
                     component_edits=component_edits,
                     scene_metrics=scene_metrics,
                     accessory_confirmed=acc_confirmed,
+                    lighting_proof=lighting_proof,
                 )
                 if ok and dup:
                     ok, gate = False, "REJECT_DUPLICATE"
@@ -2188,6 +2686,8 @@ class Miner(BaseMinerNeuron):
                     "ok": ok, "gate": gate, "decision": decision,
                     "eff": float(cand_eff), "strength_scale": float(scale),
                     "edit_applied": edit_score, "qa": qa,
+                    "requested_intensity": requested_intensity,
+                    "lighting_proof": lighting_proof,
                     "accessory_score": acc_score,
                     "accessory_required": accessory_required,
                     "accessory_confirmed": acc_confirmed,
@@ -2264,7 +2764,15 @@ class Miner(BaseMinerNeuron):
                     # a slot whose response object was already appended.
                     s3_submissions.append(submission)
                     submitted_slots.add(key)
-                    archive_vars.append(var)
+                    archive_vars.append(dict(
+                        var,
+                        archive_note=str(note),
+                        archive_slot=int(slot),
+                        archive_ada=ev.get("score"),
+                        archive_edit=ev.get("edit_applied"),
+                        archive_challenge=str(challenge_id),
+                        archive_request_intensity=str(ev.get("requested_intensity") or ""),
+                    ))
                     try:
                         submitted_imgs.append(
                             (str(vt), str(var.get("image_hash") or ""), var["image"])
@@ -2279,6 +2787,39 @@ class Miner(BaseMinerNeuron):
                         f"accessory={_fmt(ev.get('accessory_score'))} "
                         f"method={var.get('edit_method')}"
                     )
+                    bt.logging.info(
+                        "Phase4CommitTrace | " + json.dumps({
+                            "challenge_id": str(challenge_id),
+                            "slot": int(slot),
+                            "variation_type": str(vt),
+                            "requested_intensity": ev.get("requested_intensity"),
+                            "image_hash": str(var.get("image_hash") or ""),
+                            "decision": str(note),
+                            "method": str(var.get("edit_method") or ""),
+                        }, separators=(",", ":"), sort_keys=True)
+                    )
+                    _vtl = str(vt).lower()
+                    _is_screen = "screen" in _vtl and "+" not in _vtl
+                    if PL_SELF_CHECK and _is_screen and self_check_kind == "pl":
+                        threading.Thread(
+                            target=_pl_self_check,
+                            args=(self.wallet, var["image"], var.get("screen_replay"), vt),
+                            daemon=True,
+                        ).start()
+                    elif (
+                        AI_SELF_CHECK and not _is_screen and self_check_kind == "ai"
+                        and not ai_checked[0] and str(vt) == ai_target_vt
+                    ):
+                        ai_checked[0] = True
+                        threading.Thread(
+                            target=_ai_self_check,
+                            args=(
+                                self.wallet, var["image"], str(vt),
+                                str(ev.get("requested_intensity") or ""),
+                                str(var.get("edit_method") or ""),
+                            ),
+                            daemon=True,
+                        ).start()
                     return True
                 return False
 
@@ -2296,6 +2837,16 @@ class Miner(BaseMinerNeuron):
                         and qa_passes(qa, vt, str(ev["var"].get("edit_method") or ""))[0]
                         and math.isfinite(float(ev["edit_applied"]))
                     )
+                    if str(ev["var"].get("edit_method") or "") == "cv_relight_medium_directional":
+                        ok = ok and _pure_cv_lighting_visible(
+                            vt, ev.get("requested_intensity"), ev.get("edit_applied"),
+                            "cv_relight_medium_directional", ev.get("lighting_proof"),
+                        )
+                    if str(ev["var"].get("edit_method") or "") == "cv_relight_tiered":
+                        ok = ok and _tiered_lighting_visible(
+                            vt, ev.get("requested_intensity"), ev.get("edit_applied"),
+                            ev.get("lighting_proof"),
+                        )
                     if ev["accessory_required"]:
                         accessory = float(ev["accessory_score"])
                         ok = ok and _accessory_passes(vt, accessory, ev.get("accessory_confirmed"))
@@ -2338,6 +2889,7 @@ class Miner(BaseMinerNeuron):
                 )
                 if last_resort and floor_override is not None:
                     identity_floor = float(floor_override)
+                identity_floor = max(ADAFACE_ABSOLUTE_MIN, identity_floor)
                 prior_reason = failure_by_slot.get(slot, "none")
                 if (
                     not math.isfinite(score_f)
@@ -2427,6 +2979,14 @@ class Miner(BaseMinerNeuron):
                 # Strong scene (edit>=SUBMIT_MIN_BG) may submit up to HARD_MAX_BG.
                 vt_l = str(vt).lower()
                 is_le_type = "lighting" in vt_l
+                visible_cv_lighting = (
+                    0 <= slot < len(requests)
+                    and _pure_cv_lighting_visible(
+                        vt, ev.get("requested_intensity"), ev.get("edit_applied"),
+                        str((ev.get("var") or {}).get("edit_method") or ""),
+                        ev.get("lighting_proof"),
+                    )
+                )
                 try:
                     _edit_pre = float(ev.get("edit_applied"))
                 except (TypeError, ValueError, OverflowError):
@@ -2488,6 +3048,7 @@ class Miner(BaseMinerNeuron):
                     is_le_type
                     and math.isfinite(score_f)
                     and score_f > ADAFACE_TARGET_MAX_LE
+                    and not visible_cv_lighting
                 ):
                     # reward 20260907: allow HighAda ~0.82–0.86 WITH strong edit>=0.08
                     # so LE isn't forced empty then mid-band (tops pattern).
@@ -2534,6 +3095,7 @@ class Miner(BaseMinerNeuron):
                     (is_pure_background(vt) or is_le_type or is_pe_lp)
                     and math.isfinite(edit_f)
                     and edit_f < edit_min
+                    and not visible_cv_lighting
                 ):
                     # Recover fill (2026-09-06): after escalate exhausted
                     # (SUBMIT_BEST), mid-band ada [0.60,0.78] should SUBMIT
@@ -2657,19 +3219,11 @@ class Miner(BaseMinerNeuron):
                         "continuing batch"
                     )
                     continue
-                if "screen_replay" in str(var_type).lower():
-                    # This cycle: REAL screen replays only (Discord rules).
-                    # A synthetic/CV-filtered "screen" is exactly the fake the
-                    # graders are hunting, so never generate one. The slot is
-                    # filled only by _try_screen_replay_submission when a real
-                    # capture is queued via submit_real_photo.py; otherwise it
-                    # stays empty and Phase4Complete names it.
-                    bt.logging.info(
-                        "Phase4Req | screen_replay slot: REAL captures only — "
-                        "synthetic generation skipped (queue one with "
-                        "submit_real_photo.py)"
-                    )
-                    continue
+                # Phase 5 C1 (2026-10-19): real screen captures are retired; the
+                # validator requests a SYNTHETIC screen_replay (device + >=2 cues)
+                # that must fool PL v3. Reputation = (face + screen)/2, and an
+                # empty slot is identity 0 in KAV, so this slot is generated
+                # like any other (MIID/miner/screen_replay.py composer).
                 try:
                     rem = _remaining_s()
                     required = _required_attempt_seconds(var_type)
@@ -2813,7 +3367,21 @@ class Miner(BaseMinerNeuron):
                                 failure_by_slot.setdefault(idx, "upload_failed")
                         continue
 
-                    if ev["ok"]:
+                    soft_pass = bool(
+                        ev["ok"] and retries_used < max_retries
+                        and _id_soft_retry_wanted(
+                            var_type, raw_intensity, ev.get("score"), _remaining_s(),
+                            strict=canary["id_strict"],
+                        )
+                    )
+                    if soft_pass:
+                        bt.logging.info(
+                            f"Phase4IdSoft | type={var_type} slot={idx} "
+                            f"ada={_fmt(ev['score'])} < target "
+                            f"{_id_soft_target_for(var_type, canary['id_strict']):.2f}; "
+                            "identity-first retry queued, first pass kept as fallback"
+                        )
+                    if ev["ok"] and not soft_pass:
                         if _remaining_s() < submit_margin:
                             timed_out_slots.add(idx)
                             failure_by_slot[idx] = "timeout_before_pass_submit"
@@ -2833,6 +3401,7 @@ class Miner(BaseMinerNeuron):
                             "parsed": parsed,
                             "retries_used": retries_used,
                             "max_retries": slot_max_retries,
+                            "soft_pass": soft_pass,
                         })
                         bt.logging.info(
                             f"Phase4Pass1 | type={var_type} decision={ev['decision']} "
@@ -3096,6 +3665,13 @@ class Miner(BaseMinerNeuron):
                 )
                 return (
                     int(bool(ev.get("ok"))),
+                    # 2026-10-26: validator identity >= 0.70 (ArcFace) ~ local 0.71.
+                    int(bool(ev.get("ok")) and score_f >= _id_soft_target_for(vt, canary["id_strict"])),
+                    # Among passing candidates prefer the higher identity in 0.05
+                    # bins before edit strength (live 00:10-05:54: a 0.697 pass
+                    # lost to a 0.607 retry, 0.689 lost to 0.650). Both already
+                    # cleared the edit floor; the validator pays identity.
+                    (int(score_f * 20) if bool(ev.get("ok")) else 0),
                     # Mid-band fill (ada+edit>=0.08 PE/LE) beats near-copy / no-edit.
                     int(fill_viable),
                     # Reward 2026-09-07: prefer 0.72–0.78 + edit>=0.08 over 0.60–0.68.
@@ -3204,6 +3780,7 @@ class Miner(BaseMinerNeuron):
                 candidates = [first_ev]
                 current_ev = first_ev
                 current_req = item["req"]
+                soft_pass = bool(item.get("soft_pass"))
 
                 retries_used = int(item.get("retries_used", 0))
                 # Per-type gate-directed budget (see type_max_retries).
@@ -3412,6 +3989,24 @@ class Miner(BaseMinerNeuron):
                         )
                     else:
                         allow_backlog_retry = True
+                    # A waiting challenge is worth more than one optional retry
+                    # here: if this retry would leave any waiter with less than
+                    # WAITER_RESERVE_S for its own first pass, stop now.
+                    waiter_slack = self._gpu_waiter_slack() if waiters else None
+                    if (
+                        allow_backlog_retry
+                        and WAITER_RESERVE_S > 0
+                        and waiter_slack is not None
+                        and waiter_slack - required < WAITER_RESERVE_S
+                    ):
+                        allow_backlog_retry = False
+                        bt.logging.info(
+                            f"Phase4WaiterDeadline | waiters={waiters} type={var_type} "
+                            f"attempt={retry_no}/{slot_budget} "
+                            f"waiter_slack={waiter_slack:.0f}s required={required:.0f}s "
+                            f"reserve={WAITER_RESERVE_S:.0f}s; stop retries so the "
+                            "waiting challenge can finish"
+                        )
                     if waiters and not allow_backlog_retry:
                         bt.logging.info(
                             f"Phase4Backlog | waiters={waiters} type={var_type} "
@@ -3591,6 +4186,42 @@ class Miner(BaseMinerNeuron):
                             edit_method = "diffusion"
                             retry_scale = min(1.20, current_scale * 1.10)
 
+                        # 2026-10-24: single lighting retries stay on the tiered
+                        # CV relight at the requested tier. Diffusion retries
+                        # returned ada 0.50-0.78 with edit ~0.02-0.11 and were
+                        # graded Misleading; CV keeps geometry and only the light
+                        # field amplitude moves (0.9 -> amp 1.0, cap amp 2.2).
+                        lighting_cv_ladder = _lighting_tiered_cv_retry(var_type)
+                        if lighting_cv_ladder:
+                            edit_method = "cv"
+                            if needs_stronger:
+                                retry_scale = min(
+                                    LIGHTING_CV_SCALE_MAX, float(current_scale) * 1.55
+                                )
+                            elif identity_fail:
+                                retry_scale = max(0.45, float(current_scale) * 0.70)
+                            else:
+                                retry_scale = float(current_scale)
+                            bt.logging.info(
+                                f"Phase4LightingLadder | type={var_type} "
+                                f"attempt={retry_no}/{slot_budget} gate={gate} "
+                                f"scale={float(current_scale):.3f}->{retry_scale:.3f}"
+                            )
+                        # 2026-10-26: a passing first pass below the validator
+                        # identity target retries identity-first at the SAME
+                        # requested tier (no demotion, no escalation).
+                        if soft_pass and not (identity_fail or needs_stronger):
+                            edit_boost = -1
+                            edit_method = "diffusion"
+                            retry_scale = float(current_scale) * 0.92
+                            bt.logging.info(
+                                f"Phase4IdSoft | type={var_type} "
+                                f"attempt={retry_no}/{slot_budget} "
+                                f"ada={_fmt(current_ev.get('score'))} identity-first "
+                                f"retry at requested tier scale={float(current_scale):.3f}"
+                                f"->{retry_scale:.3f}"
+                            )
+
                         combined_face_edit = (
                             "+" in str(var_type)
                             and any(
@@ -3631,6 +4262,8 @@ class Miner(BaseMinerNeuron):
                                 )
                         else:
                             shift = 1 if needs_stronger else 0
+                        if lighting_cv_ladder:
+                            shift = 0  # amplitude ladder, requested tier kept
                         retry_req = current_req
                         old_intensity = getattr(retry_req, "intensity", "")
                         expr_before = _expression_component_tier(var_type, old_intensity)
@@ -4028,6 +4661,14 @@ class Miner(BaseMinerNeuron):
                                 f"Phase4PEIdentityReference | attempt={retry_no} "
                                 f"original_intensity={item['raw_intensity']} ada={_cur_ada:.4f}"
                             )
+                        # Keep compact outdoor recovery specific to an actual
+                        # identity miss; target-low but gradeable faces retain
+                        # their existing prompt and selection behavior.
+                        if (str(var_type).strip().lower() == "background_out"
+                                and identity_fail and generation_edit_boost < 0
+                                and math.isfinite(_cur_ada)
+                                and _cur_ada < ADAFACE_ABSOLUTE_MIN):
+                            edit_method = "diffusion_bg_identity"
                         retry_var = regenerate_variation(
                             retry_base, generation_req,
                             seed_filename=image_request.image_filename,
@@ -4088,7 +4729,30 @@ class Miner(BaseMinerNeuron):
                                 f"candidate_ada={_fmt(ev.get('score'))} "
                                 "outside_identity_band; anchor retained"
                             )
+                        if soft_pass and not ev["ok"]:
+                            # The passing first pass is already the fallback; a
+                            # worse identity-first retry must not start the
+                            # demotion ladder (00:26 live: 0.6445 -> 0.5928 ->
+                            # light+light 0.5581, ~100 s for nothing).
+                            bt.logging.info(
+                                f"Phase4IdSoft | type={var_type} attempt={retry_no}/{slot_budget} "
+                                f"retry {ev.get('decision')} ada={_fmt(ev.get('score'))}; "
+                                "keeping the first pass"
+                            )
+                            break
                         if ev["ok"] and focused_in_band:
+                            if (
+                                soft_pass
+                                and retry_no < slot_budget
+                                and _id_soft_retry_wanted(
+                                    var_type, item["raw_intensity"],
+                                    ev.get("score"), _remaining_s(),
+                                    strict=canary["id_strict"],
+                                )
+                            ):
+                                # Still below the identity target with budget
+                                # left: one more identity-first attempt.
+                                continue
                             break
                     except Exception as e:
                         failure_by_slot[slot] = f"retry_error:{type(e).__name__}"
@@ -4277,12 +4941,15 @@ class Miner(BaseMinerNeuron):
             # Persist the optional plaintext archive only when it cannot consume
             # the response tail. Submitted references take priority over debug I/O.
             archive_margin = max(30.0, submit_margin * 2.0)
-            if _remaining_s() > archive_margin:
+            if not SAVE_DEBUG_IMAGES:
+                pass
+            elif _remaining_s() > archive_margin:
                 try:
                     save_n = _save_debug_images(base_image, archive_vars)
-                    bt.logging.info(
-                        f"Archived request images under {IMAGE_SAVE_ROOT} as number {save_n}"
-                    )
+                    if save_n >= 0:
+                        bt.logging.info(
+                            f"Archived request images under {IMAGE_SAVE_ROOT} as number {save_n}"
+                        )
                 except Exception as e:
                     bt.logging.warning(
                         f"Failed to save debug images to {IMAGE_SAVE_ROOT}: {e}"
@@ -4339,7 +5006,12 @@ class Miner(BaseMinerNeuron):
                 pass
             _free_gpu_memory("after_request")
 
-    def process_voice_request(self, synapse: IdentitySynapse) -> List[S3Submission]:
+    def process_voice_request(
+        self,
+        synapse: IdentitySynapse,
+        deadline_ts: Optional[float] = None,
+        fullfix: bool = False,
+    ) -> List[S3Submission]:
         """
         Process a voice clone request end-to-end.
 
@@ -4361,7 +5033,11 @@ class Miner(BaseMinerNeuron):
             return []
 
         try:
-            bt.logging.info(f"Voice: Decoding base voice: {voice_request.voice_filename}")
+            bt.logging.info(
+                f"Voice: Decoding base voice: {voice_request.voice_filename} "
+                f"fullfix_arm={int(bool(fullfix))} "
+                f"deadline_in={(deadline_ts - time.time()) if deadline_ts else float('nan'):.0f}s"
+            )
             base_wav = decode_base_voice(voice_request.base_voice)
 
             generated_wav = generate_voice_clone(
@@ -4369,6 +5045,8 @@ class Miner(BaseMinerNeuron):
                 target_words=list(voice_request.target_words or []),
                 language=voice_request.language or "en",
                 target_text=getattr(voice_request, "target_text", "") or "",
+                deadline_ts=deadline_ts,
+                fullfix=fullfix,
             )
             if not generated_wav:
                 bt.logging.info(
